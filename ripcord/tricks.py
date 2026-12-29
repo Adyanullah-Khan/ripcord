@@ -215,9 +215,9 @@ def say(x):
     if engine.PRACTICE and re.match(r"(rewind|undo (that|it all|the last|what)|remember (that|this|it) as|save (that|this|it) as|forget |((tell|let|ping|notify) (me )?(know )?when|when(ever)?|once|as soon as) )", c): return "Not in practice mode."
     if re.fullmatch(r"(rewind|undo (that|it all|the last (one|order|thing)|what you (just )?did))", c): return rewind()
     if m := re.fullmatch(r"(?:remember|save) (?:that|this|it) as (.+)", x, re.I): return remember(m[1].strip(" .\"“”'"))
-    known = routines(); name = c if c in known else re.sub(r"^(run|do|start) (my )?", "", c)
-    if name in known: return run(name)
-    if (m := re.fullmatch(r"forget (?:my )?(.+)", c)) and m[1] in known: known.pop(m[1]); save(known); return f"Forgotten: {m[1]}."
+    known = routines(); of = lambda v: next((n for n in (c, re.sub(rf"^({v}) ", "", c), re.sub(rf"^({v}) my ", "", c)) if n in known), None)  # a name may itself start with "my"
+    if (name := of("run|do|start")): return run(name)
+    if name := of("forget"): known.pop(name); save(known); return f"Forgotten: {name}."
     if re.fullmatch(r"(what are |list |show )?(my )?routines", c): return ("You’ve taught me: " + ", ".join(known) + ".") if known else "You haven’t taught me any yet."
     if re.match(r"(swarm\b|compare .+ (on|across|between|from) .+ (and|,) )", x, re.I): return swarm(re.sub(r"^swarm\W*", "", x, flags=re.I))
     if re.match(r"((tell|let|ping|notify) (me )?(know )?when|when(ever)?|once|as soon as)\b", c) and not re.match(r"when (is|was|did|does|do|are|will|were|can)\b", c): return watch(x)

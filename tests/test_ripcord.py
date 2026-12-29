@@ -1,5 +1,5 @@
 """Nothing here presses anything or talks to Claude."""
-import json, os, re, subprocess, sys, tempfile, threading, time, unittest
+import json, os, re, subprocess, sys, tempfile, threading, time, unittest, unittest.mock
 from pathlib import Path
 os.environ["RIPCORD_HOME"] = tempfile.mkdtemp()
 from ripcord import engine, tricks
@@ -16,6 +16,13 @@ class Orders(unittest.TestCase):
         for x in ("open steam and go to my library", "what is a noun", "open regedit"): self.assertIsNone(engine.plan(engine.norm(x), x), x)
     def test_never_opened(self):
         for x in ("windows powershell", "registry editor", "uninstall steam", "windows security"): self.assertTrue(engine.NOT.search(x), x)
+
+
+class Several(unittest.TestCase):
+    def test_click_and_change_is_not_one_button(self):
+        with unittest.mock.patch.object(engine, "do", lambda x, **k: "claude"), unittest.mock.patch.object(engine, "click", lambda n: "clicked " + n):
+            self.assertEqual(engine.say("click the title box and change it to banana, then tick weekly"), "claude")
+            self.assertEqual(engine.say("click terms and conditions"), "clicked terms and conditions")
 
 
 class HeadStart(unittest.TestCase):
@@ -81,6 +88,11 @@ class Memory(Loop):
         self.assertEqual(engine.last["steps"], [["CLICK", "", "Button", "Library"], ["TYPE", "hi"], ["LOOK", ""], ["CLICK", "", "Seen", "Play"]])
         self.assertEqual(tricks.remember("Play my game"), "Got it. Say “Play my game” any time."); self.assertIn("play my game", tricks.routines())
         self.assertIn("already means something", tricks.remember("scroll down"))
+    def test_names_that_start_with_my_can_be_run_and_forgotten(self):
+        tricks.save({"my sum": {"order": "x", "steps": []}, "sum two": {"order": "x", "steps": []}})
+        with unittest.mock.patch.object(tricks, "run", lambda n: "ran " + n):
+            self.assertEqual([tricks.say(x) for x in ("my sum", "run my sum", "start my sum two")], ["ran my sum", "ran my sum", "ran sum two"])
+        tricks.say("forget my sum"); tricks.say("forget my sum two"); self.assertEqual(tricks.routines(), {})
     def test_replay_never_asks_claude_and_finds_moved_buttons(self):
         said, did = self.replay([["CLICK", "", "Button", "Library"]], [["Button", "New", ""], ["Button", "Library", ""]])
         self.assertEqual((said, self.sent), ("Done.", [])); self.assertEqual([m["i"] for m in did if m["op"] == "press"], [1])

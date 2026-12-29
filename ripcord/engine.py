@@ -693,6 +693,7 @@ def say(x, quick=True):
     """Does a spoken order. Returns what to say back, or None when it is not a PC order (it then goes to the usual chat)."""
     spoken = x
     x = re.sub(r"^\W*((hey|ok|okay) )?(ripcord\W+)?((can|could|will) you )?(please )?", "", x.strip(), flags=re.I)
+    if re.match(r"(click|press|tap|select)\b.+\b(and|then) (then )?(change|set|type|write|enter|put|fill|tick|untick|choose|pick|make|replace|clear)\b", x, re.I): quick = False  # more than one press: "click the title and change it to ..."
     x = re.sub(r"[.!?]+$|,? please[.!?]*$", "", x)
     from . import tricks
     if (got := tricks.say(x)) is not None: return got
