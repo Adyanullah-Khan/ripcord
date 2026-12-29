@@ -1,6 +1,9 @@
 ﻿# Stays running for engine.py: reads a window's controls as text (no screenshots), presses them without the mouse, and draws Ripcord's own glowing cursor (Ghost). One JSON line in, one out.
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase, System.Web.Extensions, System.Drawing, System.Windows.Forms
-Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, WindowsBase, System.Web.Extensions, System.Drawing, System.Windows.Forms -TypeDefinition @'
+$c = New-Object CodeDom.Compiler.CompilerParameters; $c.GenerateInMemory = $true
+foreach ($a in 'System', 'System.Core', 'UIAutomationClient', 'UIAutomationTypes', 'WindowsBase', 'System.Web.Extensions', 'System.Drawing', 'System.Windows.Forms', 'System.Runtime.WindowsRuntime', 'System.Runtime', 'System.Runtime.InteropServices.WindowsRuntime') { [void]$c.ReferencedAssemblies.Add([Reflection.Assembly]::LoadWithPartialName($a).Location) }
+$c.CompilerOptions = (('Foundation', 'Media', 'Graphics', 'Storage', 'Globalization' | % { "/r:`"$env:SystemRoot\System32\WinMetadata\Windows.$_.winmd`"" }) -join ' ') + ' /optimize /nowarn:1701,1702'
+Add-Type -CompilerParameters $c -TypeDefinition @'
 using System; using System.Collections.Generic; using System.Diagnostics; using System.Runtime.InteropServices; using System.Text; using System.Text.RegularExpressions; using System.Threading; using System.Windows.Automation; using System.Web.Script.Serialization; using System.Drawing; using System.Drawing.Drawing2D; using System.Drawing.Imaging;
 // Ripcord's cursor: a picture on top of everything that clicks pass straight through. Its edge glows: beating while it thinks, steady while it acts.
 public class Ghost : System.Windows.Forms.Form {
@@ -66,7 +69,7 @@ public static class Clicker {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(P p); [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f); [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r);
   struct P { public int X, Y; } struct R { public int L, T, Ri, B; }
-  class Item { public string Kind, Name, Value; public System.Windows.Rect Box; public bool Secret; public AutomationElement E; }
+  class Item { public string Kind, Name, Value, Alt = ""; public System.Windows.Rect Box; public bool Secret; public AutomationElement E; }
   static List<Item> items = new List<Item>(); static string title = "", proc = ""; static IntPtr win; static AutomationElement field;
   static readonly HashSet<string> Kinds = new HashSet<string>("Button Hyperlink MenuItem TabItem ListItem CheckBox RadioButton Edit ComboBox TreeItem SplitButton DataItem Document Slider Text Image".Split(' '));
   static void Walk(AutomationElement e, List<AutomationElement> l) { if (!e.Cached.IsOffscreen && Kinds.Contains(e.Cached.ControlType.ProgrammaticName.Replace("ControlType.", ""))) l.Add(e); foreach (AutomationElement c in e.CachedChildren) Walk(c, l); }
@@ -76,9 +79,9 @@ public static class Clicker {
     if (Regex.IsMatch(proc, "^(claude|windowsterminal|powershell|cmd|regedit)$")) return; // never operated, so not read
     var q = new CacheRequest(); foreach (var a in new[] { AutomationElement.NameProperty, AutomationElement.BoundingRectangleProperty, AutomationElement.IsPasswordProperty, AutomationElement.ControlTypeProperty, AutomationElement.IsOffscreenProperty }) q.Add(a);
     q.Add(ValuePattern.ValueProperty); q.TreeScope = TreeScope.Subtree; q.TreeFilter = Automation.ControlViewCondition; // the whole window in one go, which is what makes it quick
-    var all = new List<AutomationElement>(); if (proc == "steamwebhelper") { // slow to answer: go level by level and stop after 2.5 s with what there is
+    var all = new List<AutomationElement>(); if (proc == "steamwebhelper") { // slow to answer: go level by level and stop after 1.2 s with what there is, as its words are read too
       q.TreeScope = TreeScope.Element | TreeScope.Children; var clock = Stopwatch.StartNew(); var todo = new Queue<AutomationElement>(); todo.Enqueue(AutomationElement.FromHandle(win));
-      while (todo.Count > 0 && clock.ElapsedMilliseconds < 2500 && all.Count < 260) { try { foreach (AutomationElement c in todo.Dequeue().GetUpdatedCache(q).CachedChildren) { if (c.Cached.IsOffscreen) continue; if (Kinds.Contains(c.Cached.ControlType.ProgrammaticName.Replace("ControlType.", ""))) all.Add(c); todo.Enqueue(c); } } catch (ElementNotAvailableException) { } }
+      while (todo.Count > 0 && clock.ElapsedMilliseconds < 1200 && all.Count < 260) { try { foreach (AutomationElement c in todo.Dequeue().GetUpdatedCache(q).CachedChildren) { if (c.Cached.IsOffscreen) continue; if (Kinds.Contains(c.Cached.ControlType.ProgrammaticName.Replace("ControlType.", ""))) all.Add(c); todo.Enqueue(c); } } catch (ElementNotAvailableException) { } }
     } else Walk(AutomationElement.FromHandle(win).GetUpdatedCache(q), all);
     var seen = new HashSet<string>(); int texts = 0;
     foreach (AutomationElement e in all) {
@@ -90,8 +93,37 @@ public static class Clicker {
     }
   }
   static readonly Regex Risky = new Regex(@"\b(send|submit|post|publish|delete|remove|erase|format|uninstall|buy|pay|order|checkout|purchase|subscribe|confirm|allow|approve|accept|agree|authori[sz]e|sign (in|out|up)|log ?(in|out)|transfer|donate|shut ?down|restart|reset|install|move to (bin|trash)|empty)\b|add to (cart|basket)", RegexOptions.IgnoreCase);
+  [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
+  static R at; // where the window was when its words were read
+  // For apps that keep their buttons to themselves: Windows' own text reader finds the words in a picture of the window. The picture stays in memory and is dropped at once; only the words are used.
+  static void Eyes() {
+    if (win == IntPtr.Zero || proc == "" || Regex.IsMatch(proc, "^(claude|windowsterminal|powershell|cmd|regedit)$")) return; if (!GetWindowRect(win, out at)) return; int w = at.Ri - at.L, h = at.B - at.T; if (w < 40 || h < 40) return;
+    var reader = Windows.Media.Ocr.OcrEngine.TryCreateFromUserProfileLanguages(); if (reader == null) return; 
+    using (var shot = new Bitmap(w, h, PixelFormat.Format32bppArgb)) { using (var g = Graphics.FromImage(shot)) { var dc = g.GetHdc(); PrintWindow(win, dc, 2); g.ReleaseHdc(dc); }
+      double zoom = Math.Min(w < 1500 ? 2 : 1.5, 9000.0 / Math.Max(w, h)); foreach (var plain in new[] { false, true }) Words(reader, shot, w, h, zoom, plain); } // once in pure black and white, which finds light words on coloured buttons, and once as it is
+  }
+  static void Words(Windows.Media.Ocr.OcrEngine reader, Bitmap shot, int w, int h, double zoom, bool plain) { int zw = (int)(w * zoom), zh = (int)(h * zoom); byte[] px;
+      using (var big = new Bitmap(zw, zh, PixelFormat.Format32bppArgb)) { using (var g = Graphics.FromImage(big)) { g.InterpolationMode = InterpolationMode.HighQualityBilinear; g.DrawImage(shot, 0, 0, zw, zh); } var d = big.LockBits(new Rectangle(0, 0, zw, zh), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb); px = new byte[d.Stride * zh]; Marshal.Copy(d.Scan0, px, 0, px.Length); big.UnlockBits(d); }
+    if (!plain) for (int k = 0; k < px.Length; k += 4) { byte v = px[k] * 29 + px[k + 1] * 150 + px[k + 2] * 77 > 165 * 256 ? (byte)0 : (byte)255; px[k] = px[k + 1] = px[k + 2] = v; }
+    var pen = new Windows.Storage.Streams.DataWriter(); pen.WriteBytes(px); using (var soft = Windows.Graphics.Imaging.SoftwareBitmap.CreateCopyFromBuffer(pen.DetachBuffer(), Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, zw, zh, Windows.Graphics.Imaging.BitmapAlphaMode.Ignore)) {
+      var job = reader.RecognizeAsync(soft); for (int k = 0; k < 400 && job.Status == Windows.Foundation.AsyncStatus.Started; k++) Thread.Sleep(10); if (job.Status != Windows.Foundation.AsyncStatus.Completed) return;
+      foreach (var line in job.GetResults().Lines) { // words far apart on one line are separate buttons
+        string t = ""; double l = 0, top = 0, r = 0, b = 0; foreach (var word in line.Words) { var q = word.BoundingRect; if (t != "" && q.X - r > q.Height * 1.1) { Seen(t, l, top, r, b, zoom); t = ""; }
+          if (t == "") { t = word.Text; l = q.X; top = q.Y; r = q.X + q.Width; b = q.Y + q.Height; } else { t += " " + word.Text; top = Math.Min(top, q.Y); r = q.X + q.Width; b = Math.Max(b, q.Y + q.Height); } }
+        if (t != "") Seen(t, l, top, r, b, zoom); } }
+  }
+  static void Seen(string t, double l, double top, double r, double b, double zoom) {
+    if (t.Length < 2 || items.Count >= 330) return; var box = new System.Windows.Rect(at.L + l / zoom, at.T + top / zoom, (r - l) / zoom, (b - top) / zoom); double x = box.X + box.Width / 2, y = box.Y + box.Height / 2;
+    foreach (var e in items) if (e.E != null && Simple(e.Name).Contains(Simple(t)) && e.Box.Contains(x, y)) return; // already known as a real control
+    foreach (var e in items) if (e.E == null && Math.Max(e.Box.Height, box.Height) < 1.7 * Math.Min(e.Box.Height, box.Height) && (e.Box.Contains(x, y) || box.Contains(e.Box.X + e.Box.Width / 2, e.Box.Y + e.Box.Height / 2))) { e.Alt += " " + t; return; } // read twice: both readings count when deciding what is risky
+    items.Add(new Item { Kind = "Seen", Name = t.Length > 80 ? t.Substring(0, 80) : t, Value = "", Box = box });
+  }
+  static object Under(P to) { // what is really there, in case the words were misread
+    try { var e = AutomationElement.FromPoint(new System.Windows.Point(to.X, to.Y)); if (e.Current.IsPassword) return new { risky = "the password box" }; var kind = e.Current.ControlType.ProgrammaticName.Replace("ControlType.", ""); if (kind == "Button" || kind == "Hyperlink") return Stop(e.Current.Name ?? "", kind); } catch { } return null;
+  }
+  static object List() { int real = 0; var l = new List<object>(); foreach (var e in items) { l.Add(new[] { e.Kind, e.Name, e.Secret ? "(password)" : e.Value }); if (e.E != null && e.Name != "" && e.Kind != "Text" && e.Kind != "Image" && !Regex.IsMatch(e.Name, "^(minimi[sz]e|maximi[sz]e|restore|close|system)$", RegexOptions.IgnoreCase)) real++; } return new { title = title, proc = proc, items = l, thin = real < 6 || proc == "steamwebhelper" }; }
   static object Stop(string name, string kind) {
-    if (Risky.IsMatch(name) && kind != "Edit" && kind != "Document" && (kind != "Text" || name.Length < 25)) return new { risky = name }; return null;
+    if ((Risky.IsMatch(name) || (kind == "Seen" && Regex.IsMatch(name.Replace(" ", ""), "buynow|placeorder|checkout|signin|signup|login|logout|payment|addtocart|sendmessage", RegexOptions.IgnoreCase))) && kind != "Edit" && kind != "Document" && (kind != "Text" || name.Length < 25)) return new { risky = name }; return null;
   }
   static bool Try(AutomationElement e, string kind, int times) { // the ways a control can be told it was pressed, with no mouse
     object p; Action go = null;
@@ -106,6 +138,8 @@ public static class Clicker {
   }
   static object Press(int i, int times, bool right) {
     var e = items[i]; var no = Stop(e.Name, e.Kind); if (no != null) return no; if (e.Secret) return new { risky = "the password box" };
+    if (e.E == null && Stop(e.Alt, e.Kind) != null) return new { risky = e.Name };
+    if (e.E == null) { R now; if (!GetWindowRect(win, out now) || now.L != at.L || now.T != at.T || now.Ri != at.Ri) return new { error = "moved" }; Ghost.TX = (int)(e.Box.X + e.Box.Width / 2); Ghost.TY = (int)(e.Box.Y + e.Box.Height / 2); Ghost.Mark("click", (right ? "Right-clicking " : "Clicking ") + e.Name); Thread.Sleep(230); field = null; return new { found = e.Name, i = i, need = true }; }
     var box = e.Box; try { box = e.E.Current.BoundingRectangle; if (Regex.Replace(e.E.Current.Name ?? "", @"\s+", " ").Trim().StartsWith(e.Name) == false) return new { error = "changed" }; } catch { return new { error = "gone" }; }
     if (box.IsEmpty) box = e.Box; Ghost.TX = (int)(box.X + box.Width / 2); Ghost.TY = (int)(box.Y + box.Height / 2); Ghost.Mark("click", (right ? "Right-clicking " : "Clicking ") + e.Name); Thread.Sleep(230);
     field = null; if ((e.Kind == "Edit" || e.Kind == "ComboBox" || e.Kind == "Document") && !right && times == 1) { object v; if (e.E.TryGetCurrentPattern(ValuePattern.Pattern, out v) && !((ValuePattern)v).Current.IsReadOnly) { field = e.E; return new { found = e.Name, i = i }; } }
@@ -115,8 +149,8 @@ public static class Clicker {
     return new { found = e.Name, i = i, need = true };
   }
   static object Real(int i, int times, bool right) { // borrows the user's cursor for an instant, then puts it back
-    var b = items[i].E.Current.BoundingRectangle; var to = new P { X = (int)(b.X + b.Width / 2), Y = (int)(b.Y + b.Height / 2) }; P was;
-    if (GetAncestor(WindowFromPoint(to), 2) != GetAncestor(win, 2)) return new { error = "covered" };
+    var it = items[i]; var b = it.E == null ? it.Box : it.E.Current.BoundingRectangle; var to = new P { X = (int)(b.X + b.Width / 2), Y = (int)(b.Y + b.Height / 2) }; P was;
+    if (GetAncestor(WindowFromPoint(to), 2) != GetAncestor(win, 2)) return new { error = "covered" }; if (it.E == null) { var no = Under(to); if (no != null) return no; }
     GetCursorPos(out was); SetCursorPos(to.X, to.Y); Thread.Sleep(12);
     for (int t = 0; t < times; t++) { mouse_event(right ? 8u : 2u, 0, 0, 0, IntPtr.Zero); mouse_event(right ? 16u : 4u, 0, 0, 0, IntPtr.Zero); if (t + 1 < times) Thread.Sleep(40); }
     Thread.Sleep(12); SetCursorPos(was.X, was.Y); return new { found = items[i].Name };
@@ -145,7 +179,9 @@ public static class Clicker {
     while ((line = Console.ReadLine()) != null) { object r; string id = "0";
       try { var m = j.Deserialize<Dictionary<string, object>>(line.TrimStart('\uFEFF')); var op = (string)m["op"]; id = m["id"].ToString();
         IntPtr h = m.ContainsKey("h") && m["h"] != null ? new IntPtr(Convert.ToInt64(m["h"])) : IntPtr.Zero; Func<string, int> n = delegate(string k) { return Convert.ToInt32(m[k]); };
-        if (op == "list") { Read(260, h); var l = new List<object>(); foreach (var e in items) l.Add(new[] { e.Kind, e.Name, e.Secret ? "(password)" : e.Value }); r = new { title = title, proc = proc, items = l }; }
+        if (op == "list") { Read(260, h); r = List(); }
+        else if (op == "eyes") { items.RemoveAll(delegate(Item e) { return e.E == null; }); Eyes(); r = List(); }
+        else if (op == "point") { var e = items[n("i")]; Ghost.TX = (int)(e.Box.X + e.Box.Width / 2); Ghost.TY = (int)(e.Box.Y + e.Box.Height / 2); Ghost.Mark("click", (string)m["text"]); r = new { set = true }; }
         else if (op == "press") r = Press(n("i"), n("times"), (bool)m["right"]);
         else if (op == "real") r = Real(n("i"), n("times"), (bool)m["right"]);
         else if (op == "fill") r = Fill((string)m["text"]);
@@ -154,6 +190,7 @@ public static class Clicker {
         else if (op == "scroll") { if (h != IntPtr.Zero) win = h; r = Scroll((bool)m["up"], 1); }
         else if (op == "mark") { if (m.ContainsKey("x")) { Ghost.TX = n("x"); Ghost.TY = n("y"); } else if (m.ContainsKey("h") && Ghost.State == "off") { R b; if (GetWindowRect(h, out b) && b.L > -9000) { Ghost.TX = (b.L + b.Ri) / 2; Ghost.TY = (b.T + b.B) / 2; } else { P c; GetCursorPos(out c); Ghost.TX = c.X + 60; Ghost.TY = c.Y; } } Ghost.Mark((string)m["state"], (string)m["text"]); r = new { set = true }; }
         else { Read(2000, h); var want = Simple((string)m["text"]); int best = -1, score = 0; for (int i = 0; i < items.Count; i++) { var t = Simple(items[i].Name); int s = t == want ? 6 : t.StartsWith(want + " ") ? 4 : (" " + t + " ").Contains(" " + want + " ") ? 2 : 0; if (s > 0 && items[i].Kind != "Text") s++; if (s > score) { best = i; score = s; } }
+          if (best < 0) { items.Clear(); Eyes(); for (int i = 0; i < items.Count; i++) { var t = Simple(items[i].Name); int s = t == want ? 3 : (" " + t + " ").Contains(" " + want + " ") ? 1 : 0; if (s > score) { best = i; score = s; } } }
           r = best < 0 ? new { found = "" } : Press(best, 1, false); }
       } catch (Exception x) { r = new { error = x.Message }; }
       Console.WriteLine(id + " " + j.Serialize(r)); }

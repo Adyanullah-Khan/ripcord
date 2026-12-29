@@ -22,6 +22,7 @@ ALIAS = {"chrome": "google chrome", "vs code": "visual studio code", "code": "vi
          "zoom": "zoom workplace", "edge": "microsoft edge"}
 # never opened: a misheard word should not start one of these
 NOT = re.compile(r"uninstall|registry|powershell|command prompt|terminal|git (bash|cmd)|cmd|recovery|disk|defragment|firewall|security|system configuration|services|computer management|remote desktop|quick assist|bios|ubuntu|wsl|power automate|^run$")
+PRACTICE = False  # shows what it would do, and does none of it
 KEYS = {"enter": [13], "return": [13], "escape": [27], "tab": [9], "space": [32], "backspace": [8], "up": [38], "down": [40], "left": [37], "right": [39], "page up": [33], "page down": [34],
         "home": [36], "end": [35], "undo": [17, 90], "redo": [17, 89], "copy": [17, 67], "paste": [17, 86], "select all": [17, 65], "save": [17, 83], "new tab": [17, 84], "close tab": [17, 87],
         "next tab": [17, 9], "refresh": [116], "full screen": [122], "go back": [18, 37], "go forward": [18, 39]}
@@ -78,23 +79,58 @@ def learn():
 
 
 ours = seen = 0  # when we, and the user, last pressed something (Windows keeps one time for both)
+hand, noisy = 0, False  # when the mouse or a key really moved, and whether something keeps sending input by itself
+
+
+def now(): return ctypes.windll.kernel32.GetTickCount() & 0xFFFFFFFF
+
+
+def last_input():
+    i = (w.DWORD * 2)(8, 0); u.GetLastInputInfo(ctypes.byref(i)); return i[1]
+
+
+def watch_hands():
+    """A game controller tells Windows about input all the time, even lying still, so the user would never look idle. When that happens, only the mouse and keys count."""
+    global hand, noisy
+    at, was, last, busy_ = w.POINT(), None, 0, 0
+    while True:
+        u.GetCursorPos(ctypes.byref(at)); p = (at.x, at.y)
+        moved = was is not None and abs(p[0] - was[0]) + abs(p[1] - was[1]) > 2
+        if [k for k in range(1, 255) if u.GetAsyncKeyState(k) & 0x8001] or moved or was is None: hand = now()
+        if moved or was is None: was = p
+        t = last_input(); busy_ = min(20, busy_ + 1) if t != last else max(0, busy_ - 2); last = t
+        noisy = busy_ >= 16
+        time.sleep(.035)
+
+
+threading.Thread(target=watch_hands, daemon=True).start()
 
 
 def idle():
     """Seconds since the user last touched the mouse or keyboard."""
     global seen
-    i = (w.DWORD * 2)(8, 0); u.GetLastInputInfo(ctypes.byref(i))
-    if not seen or i[1] > ours + 30: seen = i[1]
-    return ((ctypes.windll.kernel32.GetTickCount() & 0xFFFFFFFF) - seen) / 1000
+    t = last_input()
+    if not seen or t > ours + 30: seen = t
+    last = hand if noisy else seen
+    return max(0, now() - last) / 1000
+
+
+def begin():
+    """Before pressing something ourselves: remembers when the user last did."""
+    global kept
+    idle(); kept = hand
 
 
 def sent():
-    global ours
-    ours = ctypes.windll.kernel32.GetTickCount() & 0xFFFFFFFF
+    global ours, hand
+    time.sleep(.08); ours = now(); hand = kept  # after a moment, so that watch_hands has seen it and it is not taken for the user
+
+
+kept = 0
 
 
 def tap(keys, n=1):
-    idle()
+    begin()
     for _ in range(n):
         for k in keys: u.keybd_event(k, 0, 1 if 33 <= k <= 40 or k >= 0xAD else 0, 0)
         for k in reversed(keys): u.keybd_event(k, 0, 2 | (1 if 33 <= k <= 40 or k >= 0xAD else 0), 0)
@@ -118,7 +154,7 @@ class Input(ctypes.Structure):
 
 
 def write(text):
-    idle()
+    begin()
     b = text.encode("utf-16-le")
     for i in range(0, len(b), 2):
         c = int.from_bytes(b[i:i + 2], "little")
@@ -288,7 +324,7 @@ def press(got, h, times=1, right=False):
     """Finishes a press that needs a real click."""
     if got.get("need"):
         def real():
-            idle(); r = ask(op="real", i=got["i"], times=times, right=right); sent(); return r
+            begin(); r = ask(op="real", i=got["i"], times=times, right=right); sent(); return r
         got = {**got, **borrow(h, real)}
     return got
 
@@ -317,10 +353,12 @@ TYPE <text>                fills the field you last clicked, replacing what is i
 KEY <name>                 one of: {keys}
 SCROLL up|down
 WAIT <seconds>             at most 3. Rarely needed: OPEN, GO and LOOK already wait for the window
+READ                       like LOOK, but also reads the words shown in the window. Use it when the control you need is not in the list
 LOOK                       ends your turn: you get the new list of controls. Use it after anything that changes the window, before clicking in it
 DONE <short sentence>      the task is finished; the sentence is shown to the user. Under 12 words
 NOTPC                      the user is not asking you to operate the PC (a question, a reminder, a chat). Only as your very first reply
-Be fast: put several commands in one reply when you are sure, and prefer a direct URL or shortcut over clicking about. End each reply with LOOK or DONE.
+Be fast: put several commands in one reply when you are sure, and prefer a direct URL or shortcut over clicking about. End each reply with LOOK, READ or DONE.
+Controls marked Seen are words read off the window, sometimes misread. They can be clicked like any other; after clicking a Seen box you can TYPE into it.
 Installed Steam games and their appids: {games}
 Useful: GO steam://open/games (Steam library), GO steam://nav/games/details/<appid>, GO steam://store/<appid>, GO ms-settings:<page>, https://www.youtube.com/results?search_query=...
 Before DONE, LOOK and check the title, address or controls really show what was asked for (for Steam, that the game's own name is there); if not, try another way. Exception: Steam is slow to read, so after a GO steam:// link with an appid from the list below, reply DONE at once with "Opening ..." and do not LOOK, unless there is more to click. If it cannot be done, DONE with why. Never claim something you did not see.
@@ -360,11 +398,14 @@ def lines(p, text):
     raise RuntimeError("Claude stopped")
 
 
-def screen(h):
+def screen(h, eyes=False):
     r = ask(op="list", h=h)
     if r.get("error"): time.sleep(.4); r = ask(op="list", h=h)  # it was changing while being read
     if r.get("error"): return "Window: could not be read.", r
     if KEEP_OUT.match(r["proc"]): return f"Window: {r['proc']}. You may not operate this one; open or switch to another.", r
+    if eyes or r.get("thin"):  # an app that does not name its buttons: the words in it are read here on the PC
+        more = ask(op="eyes")
+        if not more.get("error"): r = more
     out = [f"Window: {r['title'][:120]} ({r['proc']})"]
     for i, (k, n, v) in enumerate(r["items"]): out.append(f"[{i}] {k} {n}" + (f" = {v}" if v else ""))
     return "\n".join(out) + ("" if r["items"] else "\n(no controls can be read: use the keyboard, a URL, or say so)"), r
@@ -413,7 +454,7 @@ def do(x):
         warm()
         if not spare: return "I can’t find Claude Code. Install it from claude.com/claude-code, then run claude once to sign in."
         with warming: p, spare = spare, None
-        brainy, end, said, typed, started = p, time.time() + 60, None, False, False
+        brainy, end, said, typed, started, steps = p, time.time() + 60, None, False, False, []
         aim, yours = u.GetForegroundWindow(), u.GetForegroundWindow()  # the window Ripcord works in, and the one the user is in
 
         def watch():  # holding Esc stops it at once, even while Claude is thinking
@@ -433,9 +474,9 @@ def do(x):
         text, r = screen(aim)
         msg = f"The user said: {x}\n\n{text}"
         for turn in range(14):
-            lost = False
+            lost = eyes = False
             for l in lines(p, msg):
-                m = re.match(r"(OPEN|GO|CLICK|DOUBLE|RIGHT|TYPE|KEY|SCROLL|WAIT|LOOK|DONE|NOTPC)\b:? ?(.*)", l)
+                m = re.match(r"(OPEN|GO|CLICK|DOUBLE|RIGHT|TYPE|KEY|SCROLL|WAIT|LOOK|READ|DONE|NOTPC)\b:? ?(.*)", l)
                 if not m or said is not None: continue
                 op, v = m[1], m[2].strip()
                 if lost and op not in ("OPEN", "GO", "NOTPC"): continue
@@ -445,6 +486,13 @@ def do(x):
                     continue
                 started = True
                 mine()
+                if PRACTICE and op not in ("DONE", "WAIT", "LOOK", "READ"):
+                    n = re.match(r"\d+", v) if op in ("CLICK", "DOUBLE", "RIGHT") else None
+                    named = r["items"][int(n[0])][1][:40] if n and int(n[0]) < len(r.get("items", [])) else v[:60]
+                    steps.append(f"{ {'GO': 'open', 'KEY': 'press', 'RIGHT': 'right-click', 'DOUBLE': 'double-click'}.get(op, op.lower()) } {named}")
+                    if n and int(n[0]) < len(r.get("items", [])): ask(op="point", i=int(n[0]), text="Would click " + named)
+                    else: mark("think", "Would " + steps[-1])
+                    time.sleep(.9); continue
                 if op == "DONE": said = v or "Done."
                 elif op in ("OPEN", "GO"):
                     mark("open", "Opening " + (v if op == "OPEN" else re.sub(r"^\w+:/*(www\.)?", "", v)))
@@ -463,6 +511,7 @@ def do(x):
                 elif op == "WAIT":
                     for _ in range(int(10 * min(3, float(re.match(r"[\d.]*", v)[0] or 1)))): mine(); time.sleep(.1)
                 elif op == "LOOK": pass
+                elif op == "READ": eyes = True
                 elif KEEP_OUT.match(proc_of(aim)): raise Halt("I don’t work in that window.")
                 elif op == "SCROLL":
                     mark("click", "Scrolling " + v)
@@ -491,14 +540,16 @@ def do(x):
                     borrow(aim, lambda: (ask(op="focus"), time.sleep(.05), tap(KEYS[v.lower()])))
                     time.sleep(.25)
             mine()
+            if PRACTICE:  # nothing was done, so there is no next window to read
+                mark("done", "Practice"); return "I would " + ", then ".join(steps) + ("." if said else ", then look again.") if steps else said or "I would look again."
             if said is not None: mark("done", "Done"); return said
             mark("think", "Reading")
             time.sleep(.3)
             f = u.GetForegroundWindow()
             if not u.IsWindow(aim): aim = f
             elif f not in (aim, yours) and proc_of(f) == proc_of(aim) and idle() > 1: aim = f  # a press opened another window of the same app
-            text, r = screen(aim)
-            if len(r.get("items", [])) < 4 and not KEEP_OUT.match(r.get("proc", "")): time.sleep(.8); text, r = screen(aim)  # still loading
+            text, r = screen(aim, eyes)
+            if len(r.get("items", [])) < 4 and not KEEP_OUT.match(r.get("proc", "")): time.sleep(.8); text, r = screen(aim, eyes)  # still loading
             mark("think", "Thinking")
             msg = text
         mark("stop"); return "I couldn’t finish that."
@@ -527,6 +578,13 @@ def proc_of(h):
     return Path(path_of(h)).stem.lower()
 
 
+def head_start(heard):
+    """While the user is still talking: "open Steam and ..." is enough to start opening Steam. Returns the action, or None. Only ever opens an installed app."""
+    m = re.match(r"\W*(?:(?:can|could) you |please )*(?:open|launch|start)(?: up)? (.+?),? (?:and|then)\b", heard, re.I)
+    n = app(norm(m[1])) if m and not PRACTICE else None
+    return plan("open " + n, "open " + n) if n and not SITES.get(norm(m[1])) else None
+
+
 def say(x, quick=True):
     """Does a spoken order. Returns what to say back, or None when it is not a PC order (it then goes to the usual chat)."""
     spoken = x
@@ -537,6 +595,7 @@ def say(x, quick=True):
     acts = [plan(re.sub(r"[.,!?’']", "", p.lower()).strip(), p) for p in parts]
     if not quick or not acts or not all(acts):
         return do(spoken)
+    if PRACTICE: return "I would " + ", then ".join(p.strip()[0].lower() + p.strip()[1:] for p in parts) + ", with no need to ask Claude."
     said = ""
     for i, a in enumerate(acts):
         if i: time.sleep(1.5 if re.match(r"\W*(open|launch|go to|search|switch)", parts[i - 1], re.I) else .3)

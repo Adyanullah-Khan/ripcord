@@ -1,5 +1,6 @@
 """ripcord            the box: Ctrl+Alt+R, then type or speak
 ripcord "..."      carries out one order
+ripcord practice   the box, or one order after it, showing what it would do and doing none of it
 ripcord connect    adds Ripcord to Claude Code
 ripcord shortcut   adds Ripcord to the Start menu
 ripcord check      says what is ready and what is missing
@@ -50,6 +51,9 @@ def main():
     if sys.platform != "win32": return print("Ripcord only works on Windows.") or 1
     for f in (sys.stdout, sys.stderr):
         if f: f.reconfigure(encoding="utf-8", errors="replace")
+    if a[:1] == ["practice"]:
+        from . import engine
+        engine.PRACTICE = True; a = a[1:]
     if not a:
         from . import box
         return box.run()

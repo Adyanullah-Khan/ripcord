@@ -1,2 +1,2 @@
 """Ripcord: say it, and Claude does it on your Windows PC, with a cursor of its own."""
-__version__ = "0.1.0"
+__version__ = "0.2.0"

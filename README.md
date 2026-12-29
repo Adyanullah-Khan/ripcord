@@ -11,7 +11,7 @@
 
 **2. Press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd>** anywhere.
 
-**3. Say what you want.** Type it, or press the microphone.
+**3. Say what you want.** Type it, or press the keys again and talk. It goes when you stop talking.
 
 > open Steam, go to my library and open Terraria's page
 >
@@ -53,6 +53,8 @@ Then ask Claude Code for something on your PC, such as *"open the docs in Chrome
 
 Tools that control a PC usually send the AI picture after picture. Ripcord asks Windows for the names of the controls, the way a screen reader does, and sends those as a short list. Claude's answer is carried out line by line, while it is still being written.
 
+Some apps, like Steam, don't name their buttons. For those, Windows' own text reader finds the words in the window, on your PC, and Ripcord can click the words. It needs a real click for these, so it borrows your mouse for an instant.
+
 Times from one PC, one run each, on a Claude plan with Sonnet:
 
 | Order | Time |
@@ -69,6 +71,16 @@ Times from one PC, one run each, on a Claude plan with Sonnet:
 
 It is liquid glass: it bends whatever is behind it as it moves. Only its edge glows, and the glow tells you what it is doing.
 
+## Talking to it
+
+Press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd> twice, or the microphone, and talk. There is no Enter to press. If you say *"open Steam and ..."*, Steam starts opening while you are still talking.
+
+That works best with Windows' **Online speech recognition** on (right-click the box, then **Speech setting**). With it off, Ripcord uses Windows' voice typing instead, and starts once you stop.
+
+## Practice mode
+
+Right-click the box and tick **Practice mode**, or run `python -m ripcord practice`. It moves its cursor to what it would press and tells you the steps, but presses, types and opens nothing. It shows the first few steps only, because the next window never opens.
+
 ## You stay in charge
 
 <img src="assets/you-stay-in-charge.png" alt="Your mouse stays yours. It leaves send, buy, delete, install and sign in to you. Hold Esc to stop.">
@@ -82,8 +94,8 @@ It is liquid glass: it bends whatever is behind it as it moves. Only its edge gl
 ## What leaves your computer
 
 - **Sent to Claude:** your order, and the text of the window it is working in. That can include an email or a message if one is open there.
-- **Not sent:** pictures of your screen. The glass effect does read the small patch of screen under the cursor so that it can bend it. That happens in memory and is never saved or sent.
-- **Ripcord itself** has no account, no server and no tracking. The microphone button opens Windows' own voice typing.
+- **Not sent:** pictures of your screen. Two things look at the screen on your PC: the glass effect reads the patch under the cursor so that it can bend it, and the text reader reads a window whose buttons have no names. Both happen in memory. The pictures are never saved or sent, only the words.
+- **Ripcord itself** has no account, no server and no tracking. When you talk to it, Windows turns your voice into text, and Microsoft may process the sound online to do that. The microphone is only open while the button is lit or voice typing is showing.
 
 ## Commands
 
@@ -91,6 +103,7 @@ It is liquid glass: it bends whatever is behind it as it moves. Only its edge gl
 |---|---|
 | `python -m ripcord` | The box. Ctrl + Alt + R brings it back |
 | `python -m ripcord "open Notepad"` | One order |
+| `python -m ripcord practice "open Notepad"` | Says what it would do. Does nothing |
 | `python -m ripcord check` | What is ready and what is missing |
 | `python -m ripcord demo` | Shows the cursor. Presses nothing |
 | `python -m ripcord connect` | Adds it to Claude Code |
@@ -99,8 +112,9 @@ Set `RIPCORD_MODEL` to use another Claude model, for example `haiku` or `opus`.
 
 ## What it can't do yet
 
-- Play games, draw, or anything else where there are no named buttons to press.
-- Work well in apps that don't share their button names. Opening a Steam page is quick, but clicking around inside Steam is hit and miss.
+- Play games or draw.
+- Understand pictures or icons with no words on them. It can only press what has a name or shows a word.
+- Read every word right. In apps that don't name their buttons, some words get missed or misread, so watch it there.
 - Run on Mac or Linux.
 - Show its cursor in screenshots or screen recordings. It hides from them so that it doesn't see itself through the glass. The animation at the top is drawn with the same glass, not recorded.
 
@@ -112,7 +126,7 @@ claude mcp remove --scope user ripcord; python -m pip uninstall -y ripcord-pc; R
 
 ## Under the hood
 
-[`engine.py`](ripcord/engine.py) decides what to do, [`hands.ps1`](ripcord/hands.ps1) presses the buttons and draws the cursor, [`box.py`](ripcord/box.py) is the box and [`mcp.py`](ripcord/mcp.py) is the server. The pictures here come from [`design/pictures.py`](design/pictures.py). Run the tests with `python -m unittest discover tests`.
+[`engine.py`](ripcord/engine.py) decides what to do, [`hands.ps1`](ripcord/hands.ps1) presses the buttons and draws the cursor, [`box.py`](ripcord/box.py) is the box, [`ears.ps1`](ripcord/ears.ps1) listens and [`mcp.py`](ripcord/mcp.py) is the server. The pictures here come from [`design/pictures.py`](design/pictures.py). Run the tests with `python -m unittest discover tests`.
 
 Inspired by [Freefall](https://github.com/walidboulanouar/freefall) and OpenAI's Skydive. Ripcord shares no code with either. It is an unofficial project, not made or endorsed by Anthropic. Claude is a trademark of Anthropic.
 
