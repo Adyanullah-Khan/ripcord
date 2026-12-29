@@ -1,19 +1,15 @@
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.png"><img src="assets/logo-light.png" alt="Ripcord" width="420"></picture></p>
 <p align="center"><b>Say it, and Claude does it on your Windows PC, with a glass cursor of its own.</b></p>
-<p align="center">No screenshots &nbsp;·&nbsp; No API key &nbsp;·&nbsp; Nothing else to install &nbsp;·&nbsp; MIT</p>
+<p align="center">No screenshots &nbsp;·&nbsp; No API key &nbsp;·&nbsp; One-file setup &nbsp;·&nbsp; MIT</p>
 <p align="center"><img src="assets/demo.gif" alt="Ripcord's glass cursor searches a game library and opens a game while an order is typed" width="760"></p>
 
-## Quickstart
+## Set it up
 
-You need Windows 10 or 11, [Python 3.10+](https://www.python.org/downloads/) and [Claude Code](https://claude.com/claude-code), signed in.
+<p align="center"><a href="https://github.com/Adyanullah-Khan/ripcord/releases/latest/download/Install-Ripcord.cmd"><img src="assets/download.png" alt="Download for Windows" width="300"></a></p>
 
-**1. Paste this into PowerShell**
+**1. Double-click the file you downloaded.** It gets Python and Claude Code if you don't have them, installs Ripcord, connects it to Claude Code and opens it. It may ask you to sign in to Claude.
 
-```powershell
-irm https://raw.githubusercontent.com/Adyanullah-Khan/ripcord/main/install.ps1 | iex
-```
-
-**2. Open Ripcord** from the Start menu, then press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd> anywhere.
+**2. Press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd>** anywhere.
 
 **3. Say what you want.** Type it, or press the microphone.
 
@@ -23,7 +19,17 @@ irm https://raw.githubusercontent.com/Adyanullah-Khan/ripcord/main/install.ps1 |
 >
 > open calculator and work out 12 times 34
 
-It uses the Claude plan you already have.
+It uses the Claude plan you already have. You need Windows 10 or 11.
+
+<details><summary><b>Windows blocked the file?</b></summary>
+
+The installer isn't signed, so Windows may warn you, and Smart App Control blocks it completely. [Read what it does](install.ps1) first if you like. Then open PowerShell from the Start menu and paste this instead. It does the same thing:
+
+```powershell
+irm https://raw.githubusercontent.com/Adyanullah-Khan/ripcord/main/install.ps1 | iex
+```
+
+</details>
 
 ## Connect it to Claude Code
 

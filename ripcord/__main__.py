@@ -35,6 +35,7 @@ def demo():
 def connect():
     from . import engine
     if not engine.claude(): return print("Install Claude Code first: claude.com/claude-code") or 1
+    subprocess.run([engine.claude(), "mcp", "remove", "--scope", "user", "ripcord"], env=engine.env(), capture_output=True)  # so that installing again updates it
     return subprocess.run([engine.claude(), "mcp", "add", "--scope", "user", "ripcord", "--", sys.executable, "-m", "ripcord", "mcp"], env=engine.env()).returncode
 
 

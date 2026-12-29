@@ -45,6 +45,10 @@ def logos():
         shot(f"<div style='display:flex;align-items:center;height:150px;width:560px;justify-content:center;gap:6px'><img src='{(OUT.parent / 'ripcord/cursor.png').as_uri()}' style='width:150px'><span style='font:96px Georgia,serif;letter-spacing:-.035em;color:{ink}'>Ripcord</span></div>", 560, 150, 2).save(OUT / f"logo-{name}.png")
 
 
+def button():
+    shot("<div style='width:420px;height:84px;padding:4px'><div style='height:74px;border-radius:18px;background:linear-gradient(180deg,#E58A6A,#CC6A48);color:#fff;font:600 25px Segoe UI;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 1px 0 #ffffff80,0 2px 5px #6b4a2a40'>Download for Windows</div></div>", 420, 84, 2).save(OUT / "download.png")
+
+
 def how():
     card = lambda x, y, w, t, d, more="": f"<div class=card style='position:absolute;left:{x}px;top:{y}px;width:{w}px;padding:24px 26px'><div class=s style='font-size:27px'>{t}</div><div style='color:#73705F;margin-top:6px'>{d}</div>{more}</div>"
     line = lambda p: f"<path d='{p}' fill=none stroke=#D97757 stroke-width=2.5 marker-end='url(#a)' />"
@@ -115,4 +119,4 @@ def social():
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    for f in sys.argv[1:] or ["hero", "logos", "how", "states", "safety", "demo", "social"]: globals()[f]()
+    for f in sys.argv[1:] or ["hero", "logos", "button", "how", "states", "safety", "demo", "social"]: globals()[f]()
