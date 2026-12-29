@@ -9,6 +9,7 @@ ripcord routines | history      what it was taught, what it did
 ripcord connect    adds Ripcord to Claude Code
 ripcord shortcut   adds Ripcord to the Start menu
 ripcord check      says what is ready and what is missing
+ripcord ears       gets the speech models ready (about 560 MB, once)
 ripcord demo       shows the cursor, presses nothing
 ripcord mcp        the MCP server (Claude starts this itself)"""
 import subprocess, sys, time
@@ -39,6 +40,13 @@ def demo():
     return 0
 
 
+def ears():
+    if sys.platform != "win32": return print("Voice isn't in the Mac version yet.") or 1
+    from . import ears as e
+    for name in (e.QUICK, e.GOOD): e.model(name, 4)
+    return print("  ok  Hearing      runs on this PC") or 0
+
+
 def connect():
     from . import engine
     if not engine.claude(): return print("Install Claude Code first: claude.com/claude-code") or 1
@@ -66,7 +74,7 @@ def main():
         else: from . import box
         return box.run()
     if a[0] in ("-h", "--help", "help"): return print(__doc__) or 0
-    if len(a) == 1 and a[0] in ("check", "demo", "connect", "shortcut"): return globals()[a[0]]()
+    if len(a) == 1 and a[0] in ("check", "demo", "connect", "shortcut", "ears"): return globals()[a[0]]()
     if a == ["mcp"]:
         from . import mcp
         return mcp.run()

@@ -26,6 +26,10 @@
     Say 'Installing Ripcord...'
     $from = 'https://github.com/Adyanullah-Khan/ripcord/archive/refs/heads/main.zip'
     if ($env:RIPCORD_FROM) { $from = $env:RIPCORD_FROM } elseif ($PSScriptRoot -and (Test-Path "$PSScriptRoot\pyproject.toml")) { $from = $PSScriptRoot }  # a copy you downloaded
+    # a Ripcord that is already open is closed first, with its helpers, so that its files can be replaced
+    $all = @(Get-CimInstance Win32_Process); $old = @($all | ? { $_.Name -eq 'pythonw.exe' -and $_.CommandLine -match '-m ripcord\s*$' } | % { $_.ProcessId })
+    $all | ? { $old -contains $_.ProcessId -or $old -contains $_.ParentProcessId } | % { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    if ($old) { Start-Sleep 1 }
     & $py -m pip install --quiet --disable-pip-version-check --upgrade $from
     if ($LASTEXITCODE -ne 0) { Say 'Ripcord did not install. The reason is above.'; return }
 
@@ -40,6 +44,9 @@
     & $claude auth status 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) { Say 'Sign in to Claude in the browser window that opens.'; & $claude auth login }
 
+    Say 'Getting its hearing (about 560 MB, once). Your voice stays on this PC...'
+    & $py -m ripcord ears 2>$null
+    if ($LASTEXITCODE -ne 0) { Say 'The speech models did not download. You can still type; it tries again when you talk.' }
     Say 'Connecting it to Claude Code...'
     & $py -m ripcord connect | Out-Null
     & $py -m ripcord shortcut

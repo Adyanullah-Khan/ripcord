@@ -56,8 +56,8 @@ public class Ghost : System.Windows.Forms.Form {
       SelectObject(mem, old); DeleteObject(hb); DeleteDC(mem); ReleaseDC(IntPtr.Zero, screen); }
   }
   public static void Start(string folder) { using (var gr = Graphics.FromHwnd(IntPtr.Zero)) K = gr.DpiX / 96f; Dot = (int)(76 * K); W = (int)(330 * K); H = (int)(130 * K); CX = CY = (int)(28 * K);
-    glass = new Bitmap(System.IO.Path.Combine(folder, "cursor.png")); halo = new Bitmap(System.IO.Path.Combine(folder, "glow.png")); shine = new Bitmap(System.IO.Path.Combine(folder, "shine.png"));
-    using (var map = new Bitmap(System.IO.Path.Combine(folder, "lens.png"))) using (var fit = new Bitmap(Dot, Dot, PixelFormat.Format32bppArgb)) { using (var gr = Graphics.FromImage(fit)) { gr.InterpolationMode = InterpolationMode.HighQualityBicubic; gr.DrawImage(map, 0, 0, Dot, Dot); } lens = Bytes(fit); } var t = new Thread(delegate() { System.Windows.Forms.Application.Run(new Ghost()); }); t.SetApartmentState(ApartmentState.STA); t.IsBackground = true; t.Start(); }
+    glass = new Bitmap(new System.IO.MemoryStream(System.IO.File.ReadAllBytes(System.IO.Path.Combine(folder, "cursor.png")))); halo = new Bitmap(new System.IO.MemoryStream(System.IO.File.ReadAllBytes(System.IO.Path.Combine(folder, "glow.png")))); shine = new Bitmap(new System.IO.MemoryStream(System.IO.File.ReadAllBytes(System.IO.Path.Combine(folder, "shine.png"))));
+    using (var map = new Bitmap(new System.IO.MemoryStream(System.IO.File.ReadAllBytes(System.IO.Path.Combine(folder, "lens.png"))))) using (var fit = new Bitmap(Dot, Dot, PixelFormat.Format32bppArgb)) { using (var gr = Graphics.FromImage(fit)) { gr.InterpolationMode = InterpolationMode.HighQualityBicubic; gr.DrawImage(map, 0, 0, Dot, Dot); } lens = Bytes(fit); } var t = new Thread(delegate() { System.Windows.Forms.Application.Run(new Ghost()); }); t.SetApartmentState(ApartmentState.STA); t.IsBackground = true; t.Start(); }
 }
 public static class Clicker {
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();

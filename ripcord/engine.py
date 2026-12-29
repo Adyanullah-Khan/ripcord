@@ -700,8 +700,17 @@ def head_start(heard):
     return plan("open " + n, "open " + n) if n and not SITES.get(norm(m[1])) else None
 
 
-def say(x, quick=True):
-    """Does a spoken order. Returns what to say back, or None when it is not a PC order (it then goes to the usual chat)."""
+def names():
+    """What the user is likely to say: their games and shorter app names, so that the listener expects them."""
+    games = [n for n, i in apps.items() if i.startswith("steam://rungameid/")]
+    return ", ".join(["Ripcord", "Steam", "YouTube", "Chrome", *(n.title() for n in games[:15]), *(n.title() for n in sorted(apps, key=len) if len(n) > 3 and n.count(" ") < 2 and n not in games)][:45])
+
+
+HEARD = """This was spoken, and written down by a small speech model that gets names and similar-sounding words wrong. Work out what the user meant from how it sounds, their apps, the window and what makes sense, then do that. If it could mean two quite different things, or makes no sense, press nothing: DONE and ask them to say it again."""
+
+
+def say(x, quick=True, also=None):
+    """Does a spoken order. also: None if it was typed; otherwise what else was heard, or "". Returns what to say back, or None when it is not a PC order (it then goes to the usual chat)."""
     spoken = x
     x = re.sub(r"^\W*((hey|ok|okay) )?(ripcord\W+)?((can|could|will) you )?(please )?", "", x.strip(), flags=re.I)
     if re.match(r"(click|press|tap|select)\b.+\b(and|then) (then )?(change|set|type|write|enter|put|fill|tick|untick|choose|pick|make|replace|clear)\b", x, re.I): quick = False  # more than one press: "click the title and change it to ..."
@@ -712,7 +721,7 @@ def say(x, quick=True):
     parts = [p for p in re.split(rf",? (?:and then|then|and) {verbs}", x, flags=re.I) if p.strip()]
     acts = [plan(re.sub(r"[.,!?’']", "", p.lower()).strip(), p) for p in parts]
     if not quick or not acts or not all(acts):
-        return do(spoken)
+        return do(spoken) if also is None else do(spoken, note=HEARD + (f" It also sounded like: {also}" if also else "") + "\nTheir apps: " + ", ".join(sorted(apps, key=len)[:90]))
     if PRACTICE: return "I would " + ", then ".join(p.strip()[0].lower() + p.strip()[1:] for p in parts) + ", with no need to ask Claude."
     last.clear(); last.update(order=x, quick=True)
     said = ""

@@ -13,7 +13,7 @@
 
 **2. Press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd>** anywhere.
 
-**3. Say what you want.** Type it, or press the keys again and talk. It goes when you stop talking.
+**3. Talk.** It is already listening, and it goes when you stop. Or just type.
 
 > open Steam, go to my library and open Terraria's page
 >
@@ -137,9 +137,9 @@ It is liquid glass: it bends whatever is behind it as it moves. Only its edge gl
 
 ## Talking to it
 
-Press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd> twice, or the microphone, and talk. There is no Enter to press. If you say *"open Steam and ..."*, Steam starts opening while you are still talking.
+Press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd> and talk. There is no second button and no Enter: it goes when you stop, and waits if you stop on "and". If you say *"open Steam and ..."*, Steam starts opening while you are still talking.
 
-That works best with Windows' **Online speech recognition** on (right-click the box, then **Speech setting**). With it off, Ripcord uses Windows' voice typing instead, and starts once you stop.
+Two small [Whisper](https://github.com/SYSTRAN/faster-whisper) models on your PC do the listening, so it works the same for everyone and your voice isn't sent anywhere. They know the names of your games and apps. Claude gets the words, plus anything else they might have been, and works out what you meant: *"geometry desk"* becomes Geometry Dash. If it can't tell, it asks instead of guessing. English only for now.
 
 ## Practice mode
 
@@ -160,7 +160,7 @@ Right-click the box and tick **Practice mode**, or run `python -m ripcord practi
 - **Sent to Claude:** your order, and the text of the window it is working in. That can include an email or a message if one is open there.
 - **Not sent:** pictures of your screen. Two things look at the screen on your PC: the glass effect reads the patch under the cursor so that it can bend it, and the text reader reads a window whose buttons have no names. Both happen in memory. The pictures are never saved or sent, only the words.
 - **Kept on your PC,** in the `.ripcord` folder in your user folder: your last 300 orders with their steps, and your routines. The history leaves out what it typed, but keeps your order as you said it. **Routines do keep the text they type**, so don't teach it anything secret. Set `RIPCORD_HISTORY=0` to keep no history.
-- **Ripcord itself** has no account, no server and no tracking. When you talk to it, Windows turns your voice into text, and Microsoft may process the sound online to do that. The microphone is only open while the button is lit or voice typing is showing.
+- **Ripcord itself** has no account, no server and no tracking. When you talk to it, your voice is turned into text on your PC and the sound is not kept. Claude gets the words. The microphone is only open while the bars are moving.
 
 ## Commands
 

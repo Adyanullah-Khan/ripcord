@@ -4,12 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ripcord-pc"
-version = "0.3.3"
+version = "0.4.0"
 description = "Say it, and Claude does it on your Windows PC, with a cursor of its own. No screenshots."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-dependencies = ["pyobjc-framework-ApplicationServices; sys_platform == 'darwin'", "pyobjc-framework-Cocoa; sys_platform == 'darwin'", "pyobjc-framework-Quartz; sys_platform == 'darwin'"]
+dependencies = ["faster-whisper>=1.1; sys_platform == 'win32'", "pyobjc-framework-ApplicationServices; sys_platform == 'darwin'", "pyobjc-framework-Cocoa; sys_platform == 'darwin'", "pyobjc-framework-Quartz; sys_platform == 'darwin'"]
 
 [project.scripts]
 ripcord = "ripcord.__main__:main"
