@@ -1,7 +1,8 @@
 """Nothing here presses anything or talks to Claude."""
-import json, re, subprocess, sys, unittest
+import json, os, re, subprocess, sys, tempfile, threading, time, unittest
 from pathlib import Path
-from ripcord import engine
+os.environ["RIPCORD_HOME"] = tempfile.mkdtemp()
+from ripcord import engine, tricks
 
 HANDS = (Path(engine.__file__).with_name("hands.ps1")).read_text(encoding="utf-8-sig")
 
@@ -67,6 +68,61 @@ class Loop(unittest.TestCase):
         self.assertEqual(said, "I would click Library, then type hi, then press enter."); self.assertTrue({m["op"] for m in did} <= {"mark", "list", "point"})
 
 
+class Memory(Loop):
+    """Teach it once and Rewind, with a made-up window and a folder of their own."""
+    def setUp(self): self.d = tempfile.TemporaryDirectory(); self.was = tricks.HOME, engine.HOME; tricks.HOME = engine.HOME = Path(self.d.name)
+    def tearDown(self): tricks.HOME, engine.HOME = self.was; self.d.cleanup()
+    def replay(self, script, items, turns=()):
+        real = engine.do; engine.do = lambda x: real(x, script=script)
+        try: return self.run_order(list(turns), items)
+        finally: engine.do = real
+    def test_steps_are_kept_by_name(self):
+        self.run_order([["CLICK 0", "TYPE hi", "LOOK"], ["CLICK 1", "DONE ok"]], self.ITEMS)
+        self.assertEqual(engine.last["steps"], [["CLICK", "", "Button", "Library"], ["TYPE", "hi"], ["LOOK", ""], ["CLICK", "", "Seen", "Play"]])
+        self.assertEqual(tricks.remember("Play my game"), "Got it. Say “Play my game” any time."); self.assertIn("play my game", tricks.routines())
+        self.assertIn("already means something", tricks.remember("scroll down"))
+    def test_replay_never_asks_claude_and_finds_moved_buttons(self):
+        said, did = self.replay([["CLICK", "", "Button", "Library"]], [["Button", "New", ""], ["Button", "Library", ""]])
+        self.assertEqual((said, self.sent), ("Done.", [])); self.assertEqual([m["i"] for m in did if m["op"] == "press"], [1])
+    def test_claude_takes_over_when_a_button_is_gone(self):
+        said, _ = self.replay([["CLICK", "", "Button", "Old name"]], self.ITEMS, [["CLICK 0", "DONE Found it"]])
+        self.assertEqual(said, "Found it"); self.assertIn("Old name", self.sent[0]); self.assertEqual(engine.last["steps"], [["CLICK", "", "Button", "Library"]])
+    def test_replay_still_leaves_big_buttons(self):
+        real = self.run_order; self.run_order = lambda t, i: real(t, i, press={"risky": "Buy now"})
+        self.assertIn("leave Buy now", self.replay([["CLICK", "", "Button", "Buy now"]], [["Button", "Buy now", ""]])[0])
+    def test_history_never_holds_typed_words(self):
+        self.run_order([["TYPE my secret", "DONE ok"]], self.ITEMS); kept = (engine.HOME / "history.jsonl").read_text(encoding="utf-8")
+        self.assertIn("Typed 9 characters", kept); self.assertNotIn("secret", kept)
+    def test_rewind_goes_backwards_and_is_honest(self):
+        order = []; engine.did.append({"order": "x", "steps": [["A", lambda: order.append("A") or ""], ["B", None], ["C", lambda: order.append("C") or ""]]})
+        self.assertEqual(tricks.rewind(), "Undid 2 of 3 steps. Not undone: B."); self.assertEqual(order, ["C", "A"])
+
+
+class When(unittest.TestCase):
+    def test_words_that_are_turned_round_do_not_count(self):
+        for t in ("In stock", "12 in stock now", "Yes: in  stock"): self.assertTrue(tricks.shown("in stock", t), t)
+        for t in ("Not in stock", "Out of stock", "in stockings", "Email me when in stock", "isn't in stock"): self.assertFalse(tricks.shown("in stock", t), t)
+    def watch(self, name, half):
+        with tempfile.TemporaryDirectory() as d:
+            opened, keep = [], (engine_think := engine.think, tricks.downloads, os.startfile); d = Path(d)
+            engine.think, tricks.downloads, os.startfile = lambda *_: '{"on":"download","words":"","reload":false,"then":"open it"}', lambda: d, lambda f: opened.append(Path(f).name)
+            try:
+                _, wait = tricks.when("when my download finishes, open it"); (d / half).write_text("x")
+                def finish(): time.sleep(1.5); (d / half).rename(d / name)
+                threading.Thread(target=finish).start(); return wait(), opened
+            finally: engine.think, tricks.downloads, os.startfile = keep
+    def test_finished_download_opens(self): said, opened = self.watch("notes.pdf", "notes.pdf.crdownload"); self.assertEqual(opened, ["notes.pdf"])
+    def test_programs_are_never_opened(self): said, opened = self.watch("setup.exe", "x.crdownload"); self.assertEqual(opened, []); self.assertIn("leave opening it to you", said)
+
+
+class Own(unittest.TestCase):
+    def test_only_this_pc_counts_as_your_own_app(self):
+        bar = lambda *v: {"proc": "chrome", "items": [["Edit", "Address and search bar", x] for x in v]}
+        for v in ("localhost:3000", "http://localhost:3000/a", "127.0.0.1:8000/x"): self.assertTrue(engine.local(bar(v)), v)
+        for v in ("example.com", "localhost.evil.com", "evil.com/localhost:3000", "127.0.0.1.evil.com"): self.assertFalse(engine.local(bar(v)), v)
+        self.assertFalse(engine.local(bar("evil.com", "localhost:3000"))); self.assertFalse(engine.local({"proc": "chrome", "items": [["Edit", "Address", "localhost:3000"]]})); self.assertFalse(engine.local({**bar("localhost:3000"), "proc": "notepad"}))
+
+
 class Risky(unittest.TestCase):
     def test_big_buttons_are_left(self):
         rule = re.search(r'Risky = new Regex\(@?"(.+?)", ', HANDS)[1].replace('""', '"')
@@ -79,7 +135,7 @@ class Mcp(unittest.TestCase):
         ask = [{"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}, {"method": "notifications/initialized"}, {"id": 2, "method": "tools/list"}, {"id": 3, "method": "nope"}]
         r = subprocess.run([sys.executable, "-m", "ripcord", "mcp"], input="".join(json.dumps({"jsonrpc": "2.0", **m}) + "\n" for m in ask), capture_output=True, text=True, timeout=60)
         a = [json.loads(l) for l in r.stdout.splitlines()]
-        self.assertEqual([m["id"] for m in a], [1, 2, 3]); self.assertEqual(a[1]["result"]["tools"][0]["name"], "use_pc"); self.assertIn("error", a[2])
+        self.assertEqual([m["id"] for m in a], [1, 2, 3]); self.assertEqual(a[1]["result"]["tools"][0]["name"], "use_pc"); self.assertEqual(len(a[1]["result"]["tools"]), 3); self.assertIn("error", a[2])
 
 
 if __name__ == "__main__": unittest.main()

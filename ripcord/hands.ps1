@@ -87,7 +87,7 @@ public static class Clicker {
     foreach (AutomationElement e in all) {
       var k = e.Cached.ControlType.ProgrammaticName.Replace("ControlType.", ""); var n = Regex.Replace(e.Cached.Name ?? "", @"\s+", " ").Trim(); var b = e.Cached.BoundingRectangle;
       if (b.IsEmpty || b.Width < 3 || b.Height < 3) continue; bool field = k == "Edit" || k == "ComboBox" || k == "Document";
-      if (n == "" && !field) continue; if ((k == "Text" || k == "Image") && (n.Length < 2 || !seen.Add(n) || ++texts > 70)) continue; seen.Add(n);
+      if (n == "" && !field) continue; if ((k == "Text" || k == "Image") && (n.Length < 2 || !seen.Add(n) || ++texts > (max > 300 ? 900 : 70))) continue; seen.Add(n);
       string v = ""; if (field && !e.Cached.IsPassword) { var o = e.GetCachedPropertyValue(ValuePattern.ValueProperty) as string; if (o != null) v = o.Length > 60 ? o.Substring(0, 60) : o; }
       items.Add(new Item { Kind = k, Name = n.Length > 80 ? n.Substring(0, 80) : n, Value = v, Box = b, Secret = e.Cached.IsPassword, E = e }); if (items.Count >= max) break;
     }
@@ -122,12 +122,16 @@ public static class Clicker {
     try { var e = AutomationElement.FromPoint(new System.Windows.Point(to.X, to.Y)); if (e.Current.IsPassword) return new { risky = "the password box" }; var kind = e.Current.ControlType.ProgrammaticName.Replace("ControlType.", ""); if (kind == "Button" || kind == "Hyperlink") return Stop(e.Current.Name ?? "", kind); } catch { } return null;
   }
   static object List() { int real = 0; var l = new List<object>(); foreach (var e in items) { l.Add(new[] { e.Kind, e.Name, e.Secret ? "(password)" : e.Value }); if (e.E != null && e.Name != "" && e.Kind != "Text" && e.Kind != "Image" && !Regex.IsMatch(e.Name, "^(minimi[sz]e|maximi[sz]e|restore|close|system)$", RegexOptions.IgnoreCase)) real++; } return new { title = title, proc = proc, items = l, thin = real < 6 || proc == "steamwebhelper" }; }
+  static bool own; // the page being tested is the user's own, on this PC: its Submit and Delete may be pressed
+  static readonly List<Func<string>> past = new List<Func<string>>(); static int made = -1; // how to take back what was done; each returns "" or why it could not
+  static void Back(Func<string> f) { past.Add(f); made = past.Count - 1; }
   static object Stop(string name, string kind) {
+    if (own) return null;
     if ((Risky.IsMatch(name) || (kind == "Seen" && Regex.IsMatch(name.Replace(" ", ""), "buynow|placeorder|checkout|signin|signup|login|logout|payment|addtocart|sendmessage", RegexOptions.IgnoreCase))) && kind != "Edit" && kind != "Document" && (kind != "Text" || name.Length < 25)) return new { risky = name }; return null;
   }
   static bool Try(AutomationElement e, string kind, int times) { // the ways a control can be told it was pressed, with no mouse
     object p; Action go = null;
-    if (e.TryGetCurrentPattern(TogglePattern.Pattern, out p)) { var t = (TogglePattern)p; go = delegate { t.Toggle(); }; }
+    if (e.TryGetCurrentPattern(TogglePattern.Pattern, out p)) { var t = (TogglePattern)p; go = delegate { var was = t.Current.ToggleState; t.Toggle(); Back(delegate { if (t.Current.ToggleState == was) return "it has changed since"; t.Toggle(); return ""; }); }; }
     else if (kind != "ListItem" || times > 1 || proc != "explorer") { if (e.TryGetCurrentPattern(InvokePattern.Pattern, out p)) { var t = (InvokePattern)p; go = delegate { t.Invoke(); }; } }
     if (go == null && times == 1) {
       if (e.TryGetCurrentPattern(SelectionItemPattern.Pattern, out p)) { var t = (SelectionItemPattern)p; go = delegate { t.Select(); }; }
@@ -162,7 +166,7 @@ public static class Clicker {
   }
   static object Fill(string text) { // puts text in the box itself; false means it has to be typed
     if (field == null) return new { set = false }; try { object v; if (!field.TryGetCurrentPattern(ValuePattern.Pattern, out v) || field.Current.IsPassword) return new { set = false }; var p = (ValuePattern)v;
-      if (Long()) return new { set = false }; p.SetValue(text);
+      if (Long()) return new { set = false }; var old = p.Current.Value ?? ""; p.SetValue(text); Back(delegate { if ((p.Current.Value ?? "") != text) return "it has changed since"; p.SetValue(old); return ""; });
       for (int k = 0; k < 14; k++) { Thread.Sleep(50); try { if (((ValuePattern)field.GetCurrentPattern(ValuePattern.Pattern)).Current.Value == text) return new { set = true }; } catch { }
         try { var f = AutomationElement.FocusedElement; object o; if (f != null && f.Current.ProcessId == Pid(win) && f.TryGetCurrentPattern(ValuePattern.Pattern, out o) && ((ValuePattern)o).Current.Value == text) { field = f; return new { set = true }; } } catch { } } // some pages swap the box for another when it is used
       return new { set = false, tried = true }; } catch { return new { set = false }; }
@@ -179,10 +183,12 @@ public static class Clicker {
     while ((line = Console.ReadLine()) != null) { object r; string id = "0";
       try { var m = j.Deserialize<Dictionary<string, object>>(line.TrimStart('\uFEFF')); var op = (string)m["op"]; id = m["id"].ToString();
         IntPtr h = m.ContainsKey("h") && m["h"] != null ? new IntPtr(Convert.ToInt64(m["h"])) : IntPtr.Zero; Func<string, int> n = delegate(string k) { return Convert.ToInt32(m[k]); };
-        if (op == "list") { Read(260, h); r = List(); }
+        if (op == "list") { Read(m.ContainsKey("all") ? 1500 : 260, h); r = List(); }
+        else if (op == "made") { r = new { undo = made }; made = -1; }
+        else if (op == "undo") r = new { why = past[n("i")]() };
         else if (op == "eyes") { items.RemoveAll(delegate(Item e) { return e.E == null; }); Eyes(); r = List(); }
         else if (op == "point") { var e = items[n("i")]; Ghost.TX = (int)(e.Box.X + e.Box.Width / 2); Ghost.TY = (int)(e.Box.Y + e.Box.Height / 2); Ghost.Mark("click", (string)m["text"]); r = new { set = true }; }
-        else if (op == "press") r = Press(n("i"), n("times"), (bool)m["right"]);
+        else if (op == "press") { own = m.ContainsKey("own") && (bool)m["own"]; r = Press(n("i"), n("times"), (bool)m["right"]); }
         else if (op == "real") r = Real(n("i"), n("times"), (bool)m["right"]);
         else if (op == "fill") r = Fill((string)m["text"]);
         else if (op == "focus") { if (field != null) field.SetFocus(); r = new { set = field != null, swap = field != null && !Long() }; }

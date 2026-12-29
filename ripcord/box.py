@@ -2,7 +2,7 @@
 It goes when you stop talking, and starts opening the app you name while you are still speaking. ears.ps1 does the listening."""
 import atexit, ctypes, ctypes.wintypes as w, os, queue, subprocess, threading, time, tkinter as tk
 from pathlib import Path
-from . import engine
+from . import engine, tricks
 
 CREAM, INK, SOFT, CLAY = "#FAF9F5", "#3D3929", "#87836F", "#D97757"
 KEYS = {"Ctrl+Alt+R": (3, 82), "Ctrl+Alt+J": (3, 74), "Ctrl+Shift+F9": (6, 120)}
@@ -41,16 +41,17 @@ def run():
     mid = tk.Frame(body, bg=CREAM); mid.pack(side="left", fill="both", expand=True, pady=px(11))
     line = tk.Entry(mid, font=("Georgia", 16), bg=CREAM, fg=INK, insertbackground=CLAY, bd=0, highlightthickness=0); line.pack(fill="x")
     note = tk.Label(mid, font=("Segoe UI", 9), bg=CREAM, fg=SOFT, anchor="w"); note.pack(fill="x", pady=(px(3), 0))
+    more = tk.Label(mid, font=("Georgia", 13), bg=CREAM, fg=INK, anchor="w", justify="left", wraplength=px(480))  # an answer too long for one line
     HINT = "Enter to go   ·   hold Esc to stop   ·   right-click to quit"  # the key that brings the box back is added once it is known
 
     def place():
-        wide, tall = px(620), px(82); top.geometry(f"{wide}x{tall}+{(top.winfo_screenwidth() - wide) // 2}+{int(top.winfo_screenheight() * .24)}")
+        wide, tall = px(620), max(px(82), more.winfo_reqheight() + px(52)) if more.winfo_ismapped() else px(82); top.geometry(f"{wide}x{tall}+{(top.winfo_screenwidth() - wide) // 2}+{int(top.winfo_screenheight() * .24)}")
 
     def show():
         if hiding[0]: top.after_cancel(hiding[0]); hiding[0] = None
         h = engine.u.GetForegroundWindow()
         if h != top.winfo_id(): was[0] = h
-        talk.update(on=False, begun=False, typing=False); line.config(state="normal"); line.delete(0, "end"); note.config(text=("Practice mode   ·   " if engine.PRACTICE else "") + (key[0] + " again to talk   ·   " if key[0] else "") + HINT); place(); top.deiconify(); top.update()
+        more.pack_forget(); line.pack(fill="x", before=note); talk.update(on=False, begun=False, typing=False); line.config(state="normal"); line.delete(0, "end"); note.config(text=("Practice mode   ·   " if engine.PRACTICE else "") + (key[0] + " again to talk   ·   " if key[0] else "") + HINT); place(); top.deiconify(); top.update()
         engine.front(ctypes.windll.user32.GetAncestor(top.winfo_id(), 2)); line.focus_force()
 
     def hide(*_):
@@ -69,8 +70,12 @@ def run():
 
     def say(text):
         if not text: return
-        line.config(state="normal"); line.delete(0, "end"); line.insert(0, text); line.config(state="readonly", readonlybackground=CREAM); note.config(text=f"{key[0]} for another" if key[0] else "")
-        place(); ctypes.windll.user32.ShowWindow(ctypes.windll.user32.GetAncestor(top.winfo_id(), 2), 4); top.deiconify(); hiding[0] = top.after(3500, hide)
+        if hiding[0]: top.after_cancel(hiding[0]); hiding[0] = None
+        line.config(state="normal"); line.delete(0, "end"); line.insert(0, text); line.config(state="readonly", readonlybackground=CREAM)
+        if len(text) > 58: line.pack_forget(); more.config(text=text); more.pack(fill="x", before=note); top.update_idletasks()
+        else: more.pack_forget(); line.pack(fill="x", before=note)
+        note.config(text=f"{key[0]} for another" if key[0] else "")
+        place(); ctypes.windll.user32.ShowWindow(ctypes.windll.user32.GetAncestor(top.winfo_id(), 2), 4); top.deiconify(); hiding[0] = top.after(3500 + 55 * max(0, len(text) - 40), hide)
 
     def listen():
         if talk["on"]: return
@@ -115,6 +120,18 @@ def run():
     mic.config(command=listen); line.bind("<Return>", go); top.bind("<Escape>", hide)
     menu = tk.Menu(top, tearoff=0); practice = tk.BooleanVar(value=engine.PRACTICE)
     def toggle(): engine.PRACTICE = practice.get(); note.config(text="Practice mode: it shows what it would do and presses nothing." if engine.PRACTICE else HINT)
+    tricks.NOTIFY = lambda text: todo.put(("said", text))
+    def undo(): hide(); threading.Thread(target=lambda: todo.put(("said", tricks.rewind())), daemon=True).start()
+    def story():
+        hide(); win = tk.Toplevel(top, bg=CREAM); win.title("What Ripcord did"); win.geometry(f"{px(560)}x{px(460)}")
+        t = tk.Text(win, font=("Segoe UI", 10), bg=CREAM, fg=INK, bd=0, padx=px(20), pady=px(16), wrap="word", spacing1=px(3)); t.pack(fill="both", expand=True)
+        t.tag_config("o", font=("Georgia", 13), spacing1=px(12)); t.tag_config("w", foreground=SOFT)
+        for r in reversed(tricks.history(60)): t.insert("end", r["order"] + "\n", "o"); t.insert("end", r["when"] + "\n", "w"); t.insert("end", "\n".join("  " + a for a in r["steps"]) + "\n")
+        if not t.get("1.0", "end").strip(): t.insert("end", "Nothing yet.")
+        t.config(state="disabled")
+    def routines(): say(tricks.say("my routines"))
+    def stop_watching(): n = len(tricks.watches); tricks.watches.clear(); say(f"Stopped watching {n}." if n else "I’m not watching anything.")
+    menu.add_command(label="Undo the last order", command=undo); menu.add_command(label="What it did", command=story); menu.add_command(label="My routines", command=routines); menu.add_command(label="Stop watching", command=stop_watching); menu.add_separator()
     menu.add_checkbutton(label="Practice mode", variable=practice, command=toggle); menu.add_command(label="Speech setting", command=lambda: os.startfile("ms-settings:privacy-speech")); menu.add_command(label="Quit Ripcord", command=top.destroy); top.bind("<Button-3>", lambda e: menu.tk_popup(e.x_root, e.y_root))
     threading.Thread(target=keys, daemon=True).start(); tick(); top.mainloop()
     return 0

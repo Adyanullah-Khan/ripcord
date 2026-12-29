@@ -22,6 +22,7 @@ ALIAS = {"chrome": "google chrome", "vs code": "visual studio code", "code": "vi
          "zoom": "zoom workplace", "edge": "microsoft edge"}
 # never opened: a misheard word should not start one of these
 NOT = re.compile(r"uninstall|registry|powershell|command prompt|terminal|git (bash|cmd)|cmd|recovery|disk|defragment|firewall|security|system configuration|services|computer management|remote desktop|quick assist|bios|ubuntu|wsl|power automate|^run$")
+PART = os.environ.get("RIPCORD_PART", "")  # "2/3": one cursor of a swarm (tricks.py), which keeps to windows it opened itself
 PRACTICE = False  # shows what it would do, and does none of it
 KEYS = {"enter": [13], "return": [13], "escape": [27], "tab": [9], "space": [32], "backspace": [8], "up": [38], "down": [40], "left": [37], "right": [39], "page up": [33], "page down": [34],
         "home": [36], "end": [35], "undo": [17, 90], "redo": [17, 89], "copy": [17, 67], "paste": [17, 86], "select all": [17, 65], "save": [17, 83], "new tab": [17, 84], "close tab": [17, 87],
@@ -283,7 +284,7 @@ def ask(timeout=8, **m):
 
 def mark(state, text="", h=None):
     """The light round Ripcord's cursor: think, open, click, type, wait, done, stop."""
-    ask(op="mark", state=state, text=text, **({"h": h} if h else {}))
+    ask(op="mark", state=state, text=f"{PART[0]}  {text}" if PART and text else text, **({"h": h} if h else {}))
 
 
 def pause(limit=12):
@@ -297,6 +298,13 @@ def pause(limit=12):
 
 def borrow(h, act):
     """Runs act with window h in front, then gives the user their window back if they are at the PC."""
+    k = ctypes.WinDLL("kernel32"); k.CreateMutexW.restype = w.HANDLE; turn = w.HANDLE(k.CreateMutexW(None, False, "RipcordHands"))
+    k.WaitForSingleObject(turn, 15000)  # there is one real mouse and keyboard, so the cursors of a swarm take turns
+    try: return borrowed(h, act)
+    finally: k.ReleaseMutex(turn); k.CloseHandle(turn)
+
+
+def borrowed(h, act):
     was, here = u.GetForegroundWindow(), idle() < 20
     if was != h or here: pause()
     if u.GetForegroundWindow() != h and not front(h): raise Halt("I can’t get to that window.")
@@ -398,6 +406,15 @@ def lines(p, text):
     raise RuntimeError("Claude stopped")
 
 
+def think(system, text, limit=40):
+    """One question to Claude, with no tools and no window."""
+    a = [claude(), "-p", "--model", MODEL, "--effort", "low", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence", "--system-prompt", system]
+    home = os.path.join(tempfile.gettempdir(), "ripcord"); os.makedirs(home, exist_ok=True)
+    r = subprocess.run(a, cwd=home, env=env(), input=text, capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=NOWIN, timeout=limit)
+    if r.returncode: raise RuntimeError((r.stdout or r.stderr)[:200])
+    return r.stdout.strip()
+
+
 def screen(h, eyes=False):
     r = ask(op="list", h=h)
     if r.get("error"): time.sleep(.4); r = ask(op="list", h=h)  # it was changing while being read
@@ -431,6 +448,7 @@ def fresh(before, test, wait=6):
 
 def goto(v, aim):
     """Opens a link and returns the window it is in. If the user is in their browser, Ripcord gets a window of its own."""
+    if PART and v.startswith("http"): return own_window(v, aim)
     before = {h for h, _ in windows()}
     if v.startswith("http"):
         mine_ = lambda h: proc_of(h) in BROWSERS
@@ -445,24 +463,62 @@ def goto(v, aim):
     return fresh(before, lambda h: proc_of(h) == "steamwebhelper") if v.startswith("steam") else window("settings") or fresh(before, lambda h: proc_of(h) in ("systemsettings", "applicationframehost"))
 
 
-def do(x):
-    """Carries out any order. Returns what to say, or None if it was not about the PC."""
-    global spare
-    if not busy.acquire(blocking=False): return "One moment. I’m still on the last one."
-    p, over, halted = None, threading.Event(), []
+def own_window(v, aim):
+    """For a swarm: a browser window of its own, side by side with the others. One opens at a time, so that each knows which is its own."""
+    k = ctypes.WinDLL("kernel32"); k.CreateMutexW.restype = w.HANDLE; turn = w.HANDLE(k.CreateMutexW(None, False, "RipcordOpen")); k.WaitForSingleObject(turn, 20000)
     try:
+        ok = lambda h: proc_of(h) in BROWSERS
+        before = {h for h, _ in windows()}; have = next((h for h in before if ok(h)), None)
+        if have: subprocess.Popen([path_of(have), "--new-window" if proc_of(have) != "firefox" else "-new-window", v])
+        else: os.startfile(v)
+        end, h = time.time() + 8, None
+        while not h and time.time() < end: time.sleep(.1); h = next((n for n, _ in windows() if n not in before and ok(n)), None)
+        if not h: return None
+        i, n = map(int, (PART or "1/2").split("/")); r = w.RECT(); u.SystemParametersInfoW(48, 0, ctypes.byref(r), 0); wide = (r.right - r.left) // n
+        u.ShowWindow(h, 4); u.SetWindowPos(w.HWND(h), None, r.left + (i - 1) * wide, r.top, wide, r.bottom - r.top, 0x14)
+        for old in MINE: u.PostMessageW(old, 0x10, 0, 0)  # the window it opened before this one
+        MINE.clear(); MINE.add(h); return h
+    finally: k.ReleaseMutex(turn); k.CloseHandle(turn)
+
+
+MINE = set()
+LOCAL = re.compile(r"(https?://)?(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|$)")
+last, did = {}, []  # the last order that worked, for "remember that"; and every order's steps with how to undo them
+
+
+class Miss(Exception):
+    """A remembered step no longer fits what is on screen."""
+
+
+def local(r):
+    """Whether the browser window in r shows a page served by this PC."""
+    bars = [v for k, n, v in r.get("items", []) if k == "Edit" and re.match(r"address and search bar|search .*enter address", n, re.I)]
+    return r.get("proc") in BROWSERS and bool(bars) and all(LOCAL.match(v) for v in bars)  # all: a page can name a box of its own "address"
+
+
+def do(x, script=None, at=None, note="", limit=60, testing=False):
+    """Carries out any order. Returns what to say, or None if it was not about the PC. With a script (remembered steps), Claude is only asked if a step no longer fits."""
+    global spare
+    if not busy.acquire(timeout=4): return "One moment. I’m still on the last one."
+    p, over, halted, log, kept_steps = None, threading.Event(), [], [], []  # log: [what was done, how to undo it]; kept_steps: the same, to do again
+    script = list(script) if script is not None else None
+    def take():
+        nonlocal p
+        global spare
         warm()
-        if not spare: return "I can’t find Claude Code. Install it from claude.com/claude-code, then run claude once to sign in."
+        if not spare: raise Halt("I can’t find Claude Code. Install it from claude.com/claude-code, then run claude once to sign in.")
         with warming: p, spare = spare, None
-        brainy, end, said, typed, started, steps = p, time.time() + 60, None, False, False, []
-        aim, yours = u.GetForegroundWindow(), u.GetForegroundWindow()  # the window Ripcord works in, and the one the user is in
+    try:
+        if script is None: take()
+        end, said, typed, started, steps = time.time() + limit, None, False, False, []
+        yours = u.GetForegroundWindow(); aim = at or (0 if PART else yours)  # the window Ripcord works in, and the one the user is in
 
         def watch():  # holding Esc stops it at once, even while Claude is thinking
             held = 0
             while not over.wait(.05):
                 held = held + 1 if u.GetAsyncKeyState(27) & 0x8000 else 0
                 if held >= 4 or time.time() > end:
-                    halted.append("Stopped." if held else "That’s taking too long. I’ve stopped."); brainy.kill(); return
+                    halted.append("Stopped." if held else "That’s taking too long. I’ve stopped."); p and p.kill(); return
         threading.Thread(target=watch, daemon=True).start()
 
         def mine():
@@ -470,84 +526,119 @@ def do(x):
 
         def give_back():  # an app that opens in front of the user goes behind again, if they are using the PC
             if yours and yours != aim and u.IsWindow(yours) and u.GetForegroundWindow() != yours and idle() < 20: front(yours)
-        mark("think", "Thinking", aim)
-        text, r = screen(aim)
-        msg = f"The user said: {x}\n\n{text}"
-        for turn in range(14):
+        def undoable():
+            i = ask(op="made").get("undo", -1); return (lambda: ask(op="undo", i=i).get("why", "it is gone")) if i is not None and i >= 0 else None
+
+        def play():  # the remembered steps of one turn, each found again by its name
+            nonlocal text, r
+            while script:
+                op, v, *who = script.pop(0)
+                if op in ("LOOK", "READ"): yield op; return
+                if who:
+                    until = time.time() + 7
+                    while (i := next((i for i, (k, n, _) in enumerate(r.get("items", [])) if [k, n] == who), None)) is None:
+                        mine()
+                        if time.time() > until: raise Miss(f"{op} {who[0]} {who[1]}")
+                        time.sleep(.25); text, r = screen(aim, who[0] == "Seen")
+                    v = str(i)
+                yield f"{op} {v}"
+                if lost: raise Miss(f"{op} {who[1] if who else v}")
+            yield "DONE Done."
+        mark("think", "Thinking" if script is None else "From memory", aim or None)
+        text, r = screen(aim) if aim else ("Window: none yet. Start with GO or OPEN.", {})
+        msg = f"The user said: {x}\n{note}\n{text}"
+        turn = 0
+        while turn < (24 if PART else 14) or script is not None:
+            turn += 1
             lost = eyes = False
-            for l in lines(p, msg):
-                m = re.match(r"(OPEN|GO|CLICK|DOUBLE|RIGHT|TYPE|KEY|SCROLL|WAIT|LOOK|READ|DONE|NOTPC)\b:? ?(.*)", l)
-                if not m or said is not None: continue
-                op, v = m[1], m[2].strip()
-                if lost and op not in ("OPEN", "GO", "NOTPC"): continue
-                lost = False
-                if op == "NOTPC":
-                    if not started: mark("off"); return None
-                    continue
-                started = True
-                mine()
-                if PRACTICE and op not in ("DONE", "WAIT", "LOOK", "READ"):
-                    n = re.match(r"\d+", v) if op in ("CLICK", "DOUBLE", "RIGHT") else None
-                    named = r["items"][int(n[0])][1][:40] if n and int(n[0]) < len(r.get("items", [])) else v[:60]
-                    steps.append(f"{ {'GO': 'open', 'KEY': 'press', 'RIGHT': 'right-click', 'DOUBLE': 'double-click'}.get(op, op.lower()) } {named}")
-                    if n and int(n[0]) < len(r.get("items", [])): ask(op="point", i=int(n[0]), text="Would click " + named)
-                    else: mark("think", "Would " + steps[-1])
-                    time.sleep(.9); continue
-                if op == "DONE": said = v or "Done."
-                elif op in ("OPEN", "GO"):
-                    mark("open", "Opening " + (v if op == "OPEN" else re.sub(r"^\w+:/*(www\.)?", "", v)))
-                    if u.GetForegroundWindow() != aim: yours = u.GetForegroundWindow()
-                    h = None
-                    if op == "OPEN":
-                        n = app(norm(v)); h = window(n or norm(v))
-                        if h and idle() < 20:
-                            if u.IsIconic(h): u.ShowWindow(h, 4)  # shown, without taking over
-                        elif a := plan(norm("open " + v), "open " + v):
-                            a(); h = window(n or norm(v)) or (fresh(set(), lambda k: proc_of(k) in BROWSERS) if not n else None)
-                    elif re.match(r"https?://\S+$|steam://(open|nav|store|url|run|rungameid)/\S+$|ms-settings:[\w-]*$", v):
-                        h = goto(v, aim); time.sleep(.6)
-                    if h: aim = h; ask(op="forget"); give_back()
-                    else: lost = True  # so nothing is done in the wrong window
-                elif op == "WAIT":
-                    for _ in range(int(10 * min(3, float(re.match(r"[\d.]*", v)[0] or 1)))): mine(); time.sleep(.1)
-                elif op == "LOOK": pass
-                elif op == "READ": eyes = True
-                elif KEEP_OUT.match(proc_of(aim)): raise Halt("I don’t work in that window.")
-                elif op == "SCROLL":
-                    mark("click", "Scrolling " + v)
-                    if not ask(op="scroll", up=v == "up", h=aim).get("set"):
-                        b = w.RECT(); u.GetWindowRect(w.HWND(aim), ctypes.byref(b)); a, c = (b.left + b.right) // 2, (b.top + b.bottom) // 2
-                        u.PostMessageW(aim, 0x20A, ((720 if v == "up" else -720) & 0xFFFF) << 16, ((c & 0xFFFF) << 16) | (a & 0xFFFF))
-                    time.sleep(.25)
-                elif op in ("CLICK", "DOUBLE", "RIGHT"):
-                    n = re.match(r"\d+", v)
-                    if not n or int(n[0]) >= len(r.get("items", [])): continue
-                    times, right = 2 if op == "DOUBLE" else 1, op == "RIGHT"
-                    got = press(steady(aim, lambda: ask(op="press", i=int(n[0]), times=times, right=right)), aim, times, right)
-                    if got.get("risky"): raise Halt(f"Ready. I’ll leave {got['risky'][:40]} to you.")
-                    if got.get("error"): lost = True  # the window changed: look again before doing more
-                    time.sleep(.15)
-                elif op == "TYPE":
-                    mark("type", "Typing")
-                    got = steady(aim, lambda: ask(op="fill", text=v))
-                    if got.get("tried"): lost = True  # it may or may not have gone in: look before typing it again
-                    elif not got.get("set"): borrow(aim, lambda: ask(op="focus").get("swap") and tap(KEYS["select all"]) or write(v))
-                    typed = True; time.sleep(.1)
-                elif op == "KEY" and v.lower() in KEYS:
-                    t = ctypes.create_unicode_buffer(300); u.GetWindowTextW(aim, t, 300)
-                    if v.lower() in ("enter", "return") and typed and (CHATTY.search(proc_of(aim)) or CHATTY.search(t.value)): raise Halt("It’s typed. I’ll leave sending it to you.")
-                    mark("type", "Pressing " + v.lower())
-                    borrow(aim, lambda: (ask(op="focus"), time.sleep(.05), tap(KEYS[v.lower()])))
-                    time.sleep(.25)
+            try:
+                for l in play() if script is not None else lines(p, msg):
+                    m = re.match(r"(OPEN|GO|CLICK|DOUBLE|RIGHT|TYPE|KEY|SCROLL|WAIT|LOOK|READ|DONE|NOTPC)\b:? ?(.*)", l)
+                    if not m or said is not None: continue
+                    op, v = m[1], m[2].strip()
+                    if lost and op not in ("OPEN", "GO", "NOTPC"): continue
+                    lost = False
+                    if op == "NOTPC":
+                        if not started: mark("off"); return None
+                        continue
+                    started = True
+                    mine()
+                    if PRACTICE and op not in ("DONE", "WAIT", "LOOK", "READ"):
+                        n = re.match(r"\d+", v) if op in ("CLICK", "DOUBLE", "RIGHT") else None
+                        named = r["items"][int(n[0])][1][:40] if n and int(n[0]) < len(r.get("items", [])) else v[:60]
+                        steps.append(f"{ {'GO': 'open', 'KEY': 'press', 'RIGHT': 'right-click', 'DOUBLE': 'double-click'}.get(op, op.lower()) } {named}")
+                        if n and int(n[0]) < len(r.get("items", [])): ask(op="point", i=int(n[0]), text="Would click " + named)
+                        else: mark("think", "Would " + steps[-1])
+                        time.sleep(.9); continue
+                    item = None
+                    if op in ("CLICK", "DOUBLE", "RIGHT") and (n := re.match(r"\d+", v)) and int(n[0]) < len(r.get("items", [])): item = r["items"][int(n[0])][:2]
+                    if op != "DONE": kept_steps.append([op, "" if item else v, *(item or [])])
+                    if op == "DONE": said = v or "Done."
+                    elif op in ("OPEN", "GO"):
+                        mark("open", "Opening " + (v if op == "OPEN" else re.sub(r"^\w+:/*(www\.)?", "", v)))
+                        if u.GetForegroundWindow() != aim: yours = u.GetForegroundWindow()
+                        h, known = None, {k for k, _ in windows()}
+                        if op == "OPEN":
+                            n = app(norm(v)); h = window(n or norm(v))
+                            if h and idle() < 20:
+                                if u.IsIconic(h): u.ShowWindow(h, 4)  # shown, without taking over
+                            elif a := plan(norm("open " + v), "open " + v):
+                                a(); h = window(n or norm(v)) or (fresh(set(), lambda k: proc_of(k) in BROWSERS) if not n else None)
+                        elif re.match(r"https?://\S+$|steam://(open|nav|store|url|run|rungameid)/\S+$|ms-settings:[\w-]*$", v):
+                            h = goto(v, aim); time.sleep(.6)
+                        if PART and h in known and h not in MINE: h = None  # that one is the user's
+                        if h:
+                            log.append([f"Opened {v}", (lambda h=h: "it is closed already" if not u.IsWindow(h) else ("" if u.PostMessageW(h, 0x10, 0, 0) else "it would not close")) if h not in known else None])
+                            aim = h; ask(op="forget"); give_back()
+                        else: lost = True  # so nothing is done in the wrong window
+                    elif op == "WAIT":
+                        for _ in range(int(10 * min(3, float(re.match(r"[\d.]*", v)[0] or 1)))): mine(); time.sleep(.1)
+                    elif op == "LOOK": pass
+                    elif op == "READ": eyes = True
+                    elif not aim: lost = True
+                    elif KEEP_OUT.match(proc_of(aim)): raise Halt("I don’t work in that window.")
+                    elif op == "SCROLL":
+                        mark("click", "Scrolling " + v)
+                        if not ask(op="scroll", up=v == "up", h=aim).get("set"):
+                            b = w.RECT(); u.GetWindowRect(w.HWND(aim), ctypes.byref(b)); a, c = (b.left + b.right) // 2, (b.top + b.bottom) // 2
+                            u.PostMessageW(aim, 0x20A, ((720 if v == "up" else -720) & 0xFFFF) << 16, ((c & 0xFFFF) << 16) | (a & 0xFFFF))
+                        log.append([f"Scrolled {v}", None]); time.sleep(.25)
+                    elif op in ("CLICK", "DOUBLE", "RIGHT"):
+                        n = re.match(r"\d+", v)
+                        if not n or int(n[0]) >= len(r.get("items", [])): continue
+                        times, right = 2 if op == "DOUBLE" else 1, op == "RIGHT"
+                        got = press(steady(aim, lambda: ask(op="press", i=int(n[0]), times=times, right=right, own=testing and local(r))), aim, times, right)
+                        if got.get("risky"): raise Halt(f"Ready. I’ll leave {got['risky'][:40]} to you.")
+                        if got.get("error"): lost = True  # the window changed: look again before doing more
+                        elif item[0] not in ("Edit", "ComboBox", "Document"): log.append([f"Clicked {item[1][:50]}", undoable()])
+                        time.sleep(.15)
+                    elif op == "TYPE":
+                        mark("type", "Typing")
+                        got = steady(aim, lambda: ask(op="fill", text=v))
+                        if got.get("tried"): lost = True  # it may or may not have gone in: look before typing it again
+                        elif not got.get("set"): borrow(aim, lambda: ask(op="focus").get("swap") and tap(KEYS["select all"]) or write(v))
+                        log.append([f"Typed {len(v)} characters", undoable()]); typed = True; time.sleep(.1)
+                    elif op == "KEY" and v.lower() in KEYS:
+                        t = ctypes.create_unicode_buffer(300); u.GetWindowTextW(aim, t, 300)
+                        if v.lower() in ("enter", "return") and typed and (CHATTY.search(proc_of(aim)) or CHATTY.search(t.value)): raise Halt("It’s typed. I’ll leave sending it to you.")
+                        mark("type", "Pressing " + v.lower())
+                        borrow(aim, lambda: (ask(op="focus"), time.sleep(.05), tap(KEYS[v.lower()])))
+                        log.append([f"Pressed {v.lower()}", None]); time.sleep(.25)
+            except Miss as e:  # something has moved since: Claude takes it from here
+                take(); script = None; text, r = screen(aim, True)
+                msg = f"The user said: {x}\nThese steps were just done from memory: {'; '.join(a for a, _ in log) or 'none'}. The next one, {e}, was not found. Finish the job from here.\n\n{text}"
+                continue
             mine()
             if PRACTICE:  # nothing was done, so there is no next window to read
                 mark("done", "Practice"); return "I would " + ", then ".join(steps) + ("." if said else ", then look again.") if steps else said or "I would look again."
-            if said is not None: mark("done", "Done"); return said
+            if said is not None:
+                last.clear(); last.update(order=x, steps=kept_steps); mark("done", "Done"); return said
+            if kept_steps and kept_steps[-1][0] not in ("LOOK", "READ"): kept_steps.append(["LOOK", ""])
             mark("think", "Reading")
             time.sleep(.3)
             f = u.GetForegroundWindow()
             if not u.IsWindow(aim): aim = f
-            elif f not in (aim, yours) and proc_of(f) == proc_of(aim) and idle() > 1: aim = f  # a press opened another window of the same app
+            elif not PART and f not in (aim, yours) and proc_of(f) == proc_of(aim) and idle() > 1: aim = f  # a press opened another window of the same app
             text, r = screen(aim, eyes)
             if len(r.get("items", [])) < 4 and not KEEP_OUT.match(r.get("proc", "")): time.sleep(.8); text, r = screen(aim, eyes)  # still loading
             mark("think", "Thinking")
@@ -563,8 +654,21 @@ def do(x):
     finally:
         over.set()
         if p: p.kill()
+        if log: did.append({"order": x, "steps": log}); keep_history(x, log)
         busy.release()
         threading.Thread(target=warm, daemon=True).start()
+
+
+HOME = Path(os.environ.get("RIPCORD_HOME") or Path.home() / ".ripcord")
+
+
+def keep_history(x, log):
+    """What was done, for "what did you do". Typed text is never in it. RIPCORD_HISTORY=0 turns it off."""
+    if os.environ.get("RIPCORD_HISTORY") == "0" or PART: return
+    try:
+        HOME.mkdir(exist_ok=True); f = HOME / "history.jsonl"; old = f.read_text(encoding="utf-8").splitlines()[-299:] if f.exists() else []
+        f.write_text("\n".join(old + [json.dumps({"when": time.strftime("%Y-%m-%d %H:%M"), "order": x, "steps": [a for a, _ in log]}, ensure_ascii=False)]) + "\n", encoding="utf-8")
+    except OSError: pass
 
 
 def path_of(h):
@@ -590,15 +694,19 @@ def say(x, quick=True):
     spoken = x
     x = re.sub(r"^\W*((hey|ok|okay) )?(ripcord\W+)?((can|could|will) you )?(please )?", "", x.strip(), flags=re.I)
     x = re.sub(r"[.!?]+$|,? please[.!?]*$", "", x)
+    from . import tricks
+    if (got := tricks.say(x)) is not None: return got
     verbs = r"(?=(?:open|launch|go to|search|look up|type|press|hit|click|scroll|close|switch to)\b)"
     parts = [p for p in re.split(rf",? (?:and then|then|and) {verbs}", x, flags=re.I) if p.strip()]
     acts = [plan(re.sub(r"[.,!?’']", "", p.lower()).strip(), p) for p in parts]
     if not quick or not acts or not all(acts):
         return do(spoken)
     if PRACTICE: return "I would " + ", then ".join(p.strip()[0].lower() + p.strip()[1:] for p in parts) + ", with no need to ask Claude."
+    last.clear(); last.update(order=x, quick=True)
     said = ""
     for i, a in enumerate(acts):
         if i: time.sleep(1.5 if re.match(r"\W*(open|launch|go to|search|switch)", parts[i - 1], re.I) else .3)
         said = a() or said
         if said.startswith(("I can’t", "I’ll leave")): break
+    did.append({"order": x, "steps": [[x, None]]}); keep_history("type (words not kept)" if re.search(r"\btype\b", x, re.I) else x, [["did it at once", None]])
     return said

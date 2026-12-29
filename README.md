@@ -47,6 +47,46 @@ Then ask Claude Code for something on your PC, such as *"open the docs in Chrome
 
 <img src="assets/hero.png" alt="Say it. Claude does it. A second cursor for your Windows PC. Yours stays yours.">
 
+## Five things to try
+
+### Cursor swarm
+
+<img src="assets/swarm.gif" alt="An animated example: three glass cursors read three shop windows at the same time, then one answer says which is cheapest" width="900">
+
+> compare the price of a Raspberry Pi 5 on The Pi Hut, Pimoroni and Amazon
+
+Claude splits the job, and up to four cursors work at once, each with its own window and its own Claude. You get one answer, and the last page each one used stays open so that you can check it. That order took 34 seconds here. It works on anything whose parts don't depend on each other: start with *"compare"* or *"swarm"*. It uses your Claude allowance faster, and some shops block it. The animation is drawn, not recorded.
+
+### Teach it once
+
+<img src="assets/teach.png" alt="Do it once, say remember that as start revision, then just say start revision. First time 7.1 seconds, from memory 3.2 seconds.">
+
+After an order works, say *"remember that as start revision"*. From then on, *"start revision"* runs the same steps without Claude. If a button has gone, Claude takes over and saves the new way. *"My routines"* lists them and *"forget start revision"* removes one. It repeats the steps, but doesn't check the result the way Claude does.
+
+### Claude tests what it builds
+
+<img src="assets/test.png" alt="Ripcord uses a packing list app, finds that Delete does not work, and Claude fixes it">
+
+In Claude Code, run `/mcp__ripcord__test-my-app`, or ask it to test your app with Ripcord. It clicks through your app like a person, reports what passed and failed, and Claude fixes the code and tries again. Without Claude Code:
+
+```powershell
+python -m ripcord test http://localhost:3000 "adding Milk shows Milk in the list" "Delete Milk removes it"
+```
+
+On pages served from your own PC (`localhost`) it may press any button, Submit and Delete included, so use test data. It reads words, so it can't judge colours or layout.
+
+### When this, do that
+
+<img src="assets/when.png" alt="When my download finishes, open it. Tell me when this page says in stock. When this closes, open Spotify.">
+
+Claude reads your sentence once, then the watching happens on your PC. It can wait for words to appear or go, a download to finish, or a window to close. It does the order once, watches up to five things for up to 12 hours, and only while Ripcord is open. It opens documents, pictures and media by itself, and leaves programs to you.
+
+### Rewind
+
+<img src="assets/rewind.png" alt="Undo that: typed text put back, tick box unticked, window closed, and scrolling listed as not undone">
+
+Say *"undo that"*, or right-click the box. It closes what it opened, puts text back and unticks boxes, last step first, then says what it couldn't undo. Most button presses can't be undone. **What it did**, in the same menu, shows the history.
+
 ## How it works
 
 <img src="assets/how-it-works.png" alt="You give an order. Windows hands over the button names of one window as text. Claude answers in short commands. Ripcord's own cursor presses the buttons, then it reads the window again until it is done. Simple orders skip Claude.">
@@ -89,12 +129,13 @@ Right-click the box and tick **Practice mode**, or run `python -m ripcord practi
 - **It stays out of** terminals, password managers, Windows Security and Claude's own windows.
 - **It never types into password boxes.**
 - **A few things need your real mouse or keyboard.** Then it waits for you to pause, borrows them for a moment and puts them back.
-- **It stops by itself** after a minute.
+- **It stops by itself** after a minute, or about two for a swarm.
 
 ## What leaves your computer
 
 - **Sent to Claude:** your order, and the text of the window it is working in. That can include an email or a message if one is open there.
 - **Not sent:** pictures of your screen. Two things look at the screen on your PC: the glass effect reads the patch under the cursor so that it can bend it, and the text reader reads a window whose buttons have no names. Both happen in memory. The pictures are never saved or sent, only the words.
+- **Kept on your PC,** in the `.ripcord` folder in your user folder: your last 300 orders with their steps, and your routines. The history leaves out what it typed, but keeps your order as you said it. **Routines do keep the text they type**, so don't teach it anything secret. Set `RIPCORD_HISTORY=0` to keep no history.
 - **Ripcord itself** has no account, no server and no tracking. When you talk to it, Windows turns your voice into text, and Microsoft may process the sound online to do that. The microphone is only open while the button is lit or voice typing is showing.
 
 ## Commands
@@ -104,6 +145,11 @@ Right-click the box and tick **Practice mode**, or run `python -m ripcord practi
 | `python -m ripcord` | The box. Ctrl + Alt + R brings it back |
 | `python -m ripcord "open Notepad"` | One order |
 | `python -m ripcord practice "open Notepad"` | Says what it would do. Does nothing |
+| `python -m ripcord swarm "compare ..."` | Several cursors, one answer |
+| `python -m ripcord teach "name" "the order"` | Does it and remembers how |
+| `python -m ripcord when "my download finishes, open it"` | Waits, then does it |
+| `python -m ripcord test URL "a check" "another"` | Tests an app |
+| `python -m ripcord routines` or `history` | What it was taught, what it did |
 | `python -m ripcord check` | What is ready and what is missing |
 | `python -m ripcord demo` | Shows the cursor. Presses nothing |
 | `python -m ripcord connect` | Adds it to Claude Code |
@@ -121,12 +167,12 @@ Set `RIPCORD_MODEL` to use another Claude model, for example `haiku` or `opus`.
 ## Remove it
 
 ```powershell
-claude mcp remove --scope user ripcord; python -m pip uninstall -y ripcord-pc; Remove-Item "$([Environment]::GetFolderPath('Programs'))\Ripcord.lnk"
+claude mcp remove --scope user ripcord; python -m pip uninstall -y ripcord-pc; Remove-Item -Recurse "$HOME\.ripcord" -ErrorAction SilentlyContinue; Remove-Item "$([Environment]::GetFolderPath('Programs'))\Ripcord.lnk"
 ```
 
 ## Under the hood
 
-[`engine.py`](ripcord/engine.py) decides what to do, [`hands.ps1`](ripcord/hands.ps1) presses the buttons and draws the cursor, [`box.py`](ripcord/box.py) is the box, [`ears.ps1`](ripcord/ears.ps1) listens and [`mcp.py`](ripcord/mcp.py) is the server. The pictures here come from [`design/pictures.py`](design/pictures.py). Run the tests with `python -m unittest discover tests`.
+[`engine.py`](ripcord/engine.py) decides what to do, [`tricks.py`](ripcord/tricks.py) is the five things above, [`hands.ps1`](ripcord/hands.ps1) presses the buttons and draws the cursor, [`box.py`](ripcord/box.py) is the box, [`ears.ps1`](ripcord/ears.ps1) listens and [`mcp.py`](ripcord/mcp.py) is the server. The pictures here come from [`design/pictures.py`](design/pictures.py). Run the tests with `python -m unittest discover tests`.
 
 Inspired by [Freefall](https://github.com/walidboulanouar/freefall) and OpenAI's Skydive. Ripcord shares no code with either. It is an unofficial project, not made or endorsed by Anthropic. Claude is a trademark of Anthropic.
 

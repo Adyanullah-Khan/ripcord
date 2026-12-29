@@ -1,6 +1,11 @@
 """ripcord            the box: Ctrl+Alt+R, then type or speak
 ripcord "..."      carries out one order
 ripcord practice   the box, or one order after it, showing what it would do and doing none of it
+ripcord swarm "..."             several cursors at once, then one answer
+ripcord teach "name" "..."      does the order and remembers how. After that: ripcord "name"
+ripcord when "..."              waits, then does it: "when my download finishes, open it"
+ripcord test URL "check" ...    uses an app like a person would and says what works
+ripcord routines | history      what it was taught, what it did
 ripcord connect    adds Ripcord to Claude Code
 ripcord shortcut   adds Ripcord to the Start menu
 ripcord check      says what is ready and what is missing
@@ -62,8 +67,24 @@ def main():
     if a == ["mcp"]:
         from . import mcp
         return mcp.run()
-    from . import engine
+    from . import engine, tricks
+    if a == ["routines"]:
+        for n, r in tricks.routines().items(): print(f"{n:<24} {r['order']}")
+        return 0
+    if a == ["history"]:
+        for r in tricks.history(): print(f"{r['when']}  {r['order']}\n    " + "; ".join(r["steps"]))
+        return 0
     if not engine.start(): return print("The helper did not start.") or 1
+    if a[0] == "part" and engine.PART: print(engine.do(" ".join(a[1:]), note=tricks.PART_NOTE, limit=110) or "It could not be done on the PC."); return 0
+    if a[0] == "swarm" and a[1:]: print(tricks.swarm(" ".join(a[1:]), lambda j, got: print(f"  - {j}\n    {got}", flush=True))); return 0
+    if a[0] == "teach" and len(a) == 3:
+        print(engine.say(a[2]) or "Done."); print(tricks.remember(a[1])); return 0
+    if a[0] == "test" and len(a) > 2: got = tricks.test(a[1], a[2:]); print(got); return int("FAIL  " in got or "passed." not in got)
+    if a[0] == "when" and a[1:]:
+        h = next((h for h, _ in engine.windows() if not engine.KEEP_OUT.match(engine.proc_of(h)) and not engine.u.IsIconic(h)), None)  # the window behind the terminal
+        said, wait = tricks.when("when " + " ".join(a[1:]).removeprefix("when "), h); print(said, flush=True)
+        if wait: print(wait())
+        return 0
     said = engine.say(" ".join(a))
     print("That isn’t something to do on the PC." if said is None else said or "Done.")
     time.sleep(1.3)  # lets the cursor finish its goodbye

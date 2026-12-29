@@ -113,10 +113,67 @@ def demo():
     pics["s"].copy(); shutil.copy(d / f"{n - 60:04}.png", Path(tempfile.gettempdir()) / "ripcord-frame.png"); shutil.rmtree(d, ignore_errors=True)
 
 
+def page(title, sub, body, h=780): return f"<div class=page style='width:1600px;height:{h}px;position:relative'><h2>{title}</h2><p class=sub>{sub}</p>{body}</div>"
+def dark(t, x, y, w): return f"<div style='position:absolute;left:{x}px;top:{y}px;width:{w}px;background:#262624;color:#EDE9DC;border-radius:14px;padding:22px 26px;box-shadow:0 14px 34px #6b4a2a30'><code style='font-size:18px;line-height:1.75;white-space:pre-wrap'>{t}</code></div>"
+def tagged(im, at, text, size=104, glow=1, colour=(255, 122, 40)):
+    im = draw(im, at, size, glow, colour); t = shot(f"<span class=pill>{text}</span>", 420, 44); im.paste(t, (int(at[0] + size * .62), int(at[1] + size * .66)), t); return im
+def shop(name, price, w=440, h=330, note="In stock", tint="#EBCDB9,#D79A78"):
+    return f"<div class=win style='width:{w}px;height:{h}px'><div class=bar><span>{name}</span><i>&#8211;&#9633;&#10005;</i></div><div style='padding:22px;display:flex;gap:20px'><div style='width:140px;height:150px;border-radius:12px;background:linear-gradient(150deg,{tint})'></div><div><div class=s style='font-size:24px;line-height:1.15'>Desk lamp</div><div style='font-size:34px;font-weight:700;color:#1F1E1D;margin-top:10px'>{price}</div><div style='color:#5d8a66;margin-top:4px'>{note}</div></div></div></div>"
+
+
+def teach():
+    row = lambda n, t, d: f"<div class=card style='flex:1;padding:28px 30px;height:236px'><div class=clay style='font:600 16px Segoe UI'>{n}</div><div class=s style='font-size:29px;margin-top:4px'>{t}</div><div style='color:#73705F;margin-top:8px;font-size:18px'>{d}</div></div>"
+    im = shot(page("Teach it once", "The first time, Claude works it out. After that it runs from memory, with no waiting for Claude.", f"""<div style='display:flex;gap:26px'>{row('Once', '&ldquo;Open my timer and set 25 minutes&rdquo;', 'Claude finds the way, one look at a time.')}{row('Keep it', '&ldquo;Remember that as start revision&rdquo;', 'Each button is saved by its name, not its place on the screen.')}{row('From then on', '&ldquo;Start revision&rdquo;', 'The steps run again. If a button has gone, Claude steps in and mends them.')}</div>
+    <div style='position:absolute;left:72px;top:506px;width:1456px'><div style='display:flex;align-items:center;gap:20px;font-size:19px'><span style='width:150px'>First time</span><span style='height:36px;border-radius:9px;width:924px;background:#E3B79E'></span><b>7.1 s</b></div><div style='display:flex;align-items:center;gap:20px;margin-top:18px;font-size:19px'><span style='width:150px'>From memory</span><span style='height:36px;border-radius:9px;width:416px;background:#D97757'></span><b>3.2 s</b></div><div style='color:#87836F;margin-top:20px;font-size:16px'>One run each on one PC: open Calculator and press 23 &times; 4.</div></div>"""), 1600, 760)
+    draw(im, (1390, 545), 130).save(OUT / "teach.png")
+
+
+def tests():
+    app = "<div class=win style='position:absolute;left:72px;top:236px;width:620px;height:430px'><div class=bar><span>localhost:3000</span><i>&#8211;&#9633;&#10005;</i></div><div style='padding:30px 36px'><div class=s style='font-size:36px'>Packing list</div><div style='display:flex;gap:12px;margin:20px 0'><span style='flex:1;border:1px solid #d9d3c3;border-radius:9px;padding:11px 14px;color:#A8A492'>New item</span><span style='background:#D97757;color:#fff;border-radius:9px;padding:11px 20px;font-weight:600'>Add item</span></div><div style='border-top:1px solid #EFEBDF;padding:18px 0;display:flex;justify-content:space-between;align-items:center;font-size:20px'>Socks<span style='border:1px solid #E3DECF;border-radius:9px;padding:7px 18px;font-size:16px'>Delete Socks</span></div><div style='color:#87836F'>1 items</div></div></div>"
+    out = "<span style='color:#8fcf9f'>PASS</span>  adding Socks shows it in the list\n<span style='color:#8fcf9f'>PASS</span>  the count goes up\n<span style='color:#ff8d78'>FAIL</span>  Delete Socks takes it off the list\n      Pressed Delete Socks. It is still there.\n\n<span style='color:#F0A080'>Claude</span>  The delete removes the item after the\n        one you press. Fixed. Testing again..."
+    im = shot(page("Claude tests what it builds", "Claude Code writes the app. Ripcord uses it like a person would. What breaks goes straight back to be fixed.", app + dark(out, 780, 236, 748) + "<span class=pill style='position:absolute;left:780px;top:606px;font-size:18px'>/mcp__ripcord__test-my-app</span>"), 1600, 760)
+    tagged(im, (560, 470), "Clicking Delete Socks").save(OUT / "test.png")
+
+
+def when():
+    col = lambda a, b, c: f"<div style='flex:1'><div class=card style='padding:26px 28px;height:164px'><div class=s style='font-size:26px;line-height:1.25'>{a}</div></div><div style='text-align:center;color:#D97757;font-size:30px;line-height:58px'>&darr;</div><div style='background:#262624;color:#EDE9DC;border-radius:18px;padding:26px 28px;height:170px'><div style='color:#A8A492;font-size:16px'>{b}</div><div style='font-size:21px;margin-top:8px'>{c}</div></div></div>"
+    im = shot(page("When this, do that", "Claude reads your sentence once. The watching happens on your PC.", f"<div style='display:flex;gap:28px'>{col('&ldquo;When my download finishes, open it&rdquo;', 'Watches your Downloads folder', 'Opens documents, pictures and media. Leaves programs to you.')}{col('&ldquo;Tell me when this page says in stock&rdquo;', 'Reads the words in that window', '&ldquo;Not in stock&rdquo; does not count.')}{col('&ldquo;When this closes, open Spotify&rdquo;', 'Waits for that window', 'Then does the order you gave, once.')}</div>"), 1600, 720)
+    draw(im, (1400, 90), 120, 1, (255, 190, 50)).save(OUT / "when.png")
+
+
+def rewind():
+    line = lambda t, s, c: f"<div style='display:flex;justify-content:space-between;padding:17px 0;border-top:1px solid #EFEBDF;font-size:20px'><span>{t}</span><span style='color:{c};font-weight:600'>{s}</span></div>"
+    im = shot(page("Rewind", "Say &ldquo;undo that&rdquo;. It goes back a step at a time, and tells you what it could not take back.", f"<div class=card style='width:900px;padding:28px 36px 14px'><div class=s style='font-size:28px;margin-bottom:16px'>&ldquo;Open my form and fill in the title&rdquo;</div>{line('Typed 14 characters', 'Put back', '#4f8a5d')}{line('Ticked Weekly', 'Unticked', '#4f8a5d')}{line('Scrolled down', 'Cannot be undone', '#b0563f')}{line('Opened Forms', 'Closed', '#4f8a5d')}</div><div class=pill style='position:absolute;left:1030px;top:560px;font:22px Georgia,serif;padding:14px 26px'>Undid 3 of 4 steps. Not undone: Scrolled down.</div>"), 1600, 720)
+    draw(im, (1180, 300), 210, 1, (70, 200, 120)).save(OUT / "rewind.png")
+
+
+def swarm():
+    """An acted-out example, not a recording."""
+    W, H = 1200, 600; X = (40, 420, 800); d = Path(tempfile.mkdtemp()); names = ("Shop one", "Shop two", "Shop three"); prices = ("&pound;24", "&pound;19", "&pound;27"); tint = ("#EBCDB9,#D79A78", "#C9D6C5,#7C9A84", "#D3CCE6,#8E84B5")
+    def scene(n, text):
+        wins = "".join(f"<div style='position:absolute;left:{X[i]}px;top:40px'>{shop(names[i], prices[i], 360, 380, tint=tint[i]) if n > i else shop(names[i], '&nbsp;', 360, 380, '&nbsp;', '#F3F0E7,#F3F0E7')}</div>" for i in range(3))
+        return shot(f"<div class=page style='width:{W}px;height:{H}px;padding:0;position:relative'>{wins}<div class=pill style='position:absolute;left:40px;top:480px;width:1120px;font:23px Georgia,serif;padding:15px 28px'>{text}</div></div>", W, H).convert("RGB")
+    say = "Compare this desk lamp on three shops"; todo = [(0, say), (1, say), (2, say), (3, say), (3, "Shop two is cheapest at &pound;19. All three have it in stock.")]
+    with ThreadPoolExecutor(3) as pool: pics = list(pool.map(lambda v: scene(*v), todo))
+    tags = {t: shot(f"<span class=pill style='font-size:15px;padding:4px 13px'>{t}</span>", 240, 40) for i in (1, 2, 3) for t in (f"{i}  Opening", f"{i}  Reading", f"{i}  Done")}
+    from math import sin
+    at = [[600., 520.] for _ in X]; ends = (26, 38, 50)
+    for f in range(96):
+        done = sum(f >= e for e in ends); im = pics[4 if f >= 60 else done].copy()
+        for i in range(3):
+            to = (X[i] + 90, 150) if f < 14 + i * 4 else (X[i] + 215 + 26 * sin(f * .22 + i), 230 + 14 * sin(f * .17 + i * 2)) if f < ends[i] + 8 else (X[i] + 240, 260)
+            for k in (0, 1): at[i][k] += (to[k] - at[i][k]) * .2
+            fin = f >= ends[i] + 8; im = draw(im, at[i], 78, 1, (70, 200, 120) if fin else (255, 122, 40)); t = tags[f"{i + 1}  " + ("Done" if fin else "Reading" if f >= 14 + i * 4 else "Opening")]
+            im.paste(t, (int(at[i][0]) + 34, int(at[i][1]) + 46), t)
+        im.convert("RGB").save(d / f"{f:04}.png")
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", "16", "-i", str(d / "%04d.png"), "-vf", "split[a][b];[a]palettegen=max_colors=160[p];[b][p]paletteuse=dither=bayer:bayer_scale=4", str(OUT / "swarm.gif")], check=True)
+    shutil.copy(d / "0044.png", Path(tempfile.gettempdir()) / "ripcord-swarm.png"); shutil.rmtree(d, ignore_errors=True)
+
+
 def social():
     im = Image.open(OUT / "hero.png").convert("RGB"); im.resize((1280, 640), Image.LANCZOS).save(OUT / "social.png")
 
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    for f in sys.argv[1:] or ["hero", "logos", "button", "how", "states", "safety", "demo", "social"]: globals()[f]()
+    for f in sys.argv[1:] or ["hero", "logos", "button", "how", "states", "safety", "demo", "swarm", "teach", "tests", "when", "rewind", "social"]: globals()[f]()
