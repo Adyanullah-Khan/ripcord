@@ -34,6 +34,12 @@ main() {
     say 'Connecting it to Claude Code...'
     (cd / && "$py" -m ripcord connect >/dev/null)
     printf '#!/bin/bash\ncd /\nexec "%s" -m ripcord "$@"\n' "$py" > "$HOME/Applications/Ripcord.command"; chmod +x "$HOME/Applications/Ripcord.command"
+    allowed() { (cd / && "$py" -c "import sys, ApplicationServices as a; sys.exit(not a.AXIsProcessTrustedWithOptions({a.kAXTrustedCheckOptionPrompt: $1}))"); }
+    if ! allowed True; then  # macOS shows its own question; the switch is the user's to press
+        say 'One switch left: turn on Terminal in the Accessibility list. This carries on by itself once you have.'
+        open 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'
+        for _ in $(seq "${RIPCORD_WAIT:-150}"); do allowed False && break; sleep 2; done
+    fi
     if (cd / && "$py" -m ripcord check); then
         printf '\n  Ready. Leave this window open and press Control+Option+R anywhere.\n  Next time, open Ripcord from Spotlight.\n\n'
         [ -n "$RIPCORD_QUIET" ] || "$HOME/Applications/Ripcord.command"

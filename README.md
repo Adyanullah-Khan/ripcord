@@ -5,7 +5,7 @@
 
 ## Set it up
 
-<p align="center"><a href="https://github.com/Adyanullah-Khan/ripcord/releases/latest/download/Install-Ripcord.cmd"><img src="assets/download.png" alt="Download for Windows" width="300"></a> &nbsp; <a href="#on-a-mac"><img src="assets/download-mac.png" alt="Mac preview" width="300"></a></p>
+<p align="center"><a href="https://github.com/Adyanullah-Khan/ripcord/releases/latest/download/Install-Ripcord.cmd"><img src="assets/download.png" alt="Download for Windows" width="300"></a> &nbsp; <a href="https://github.com/Adyanullah-Khan/ripcord/releases/latest/download/Install-Ripcord-Mac.zip"><img src="assets/download-mac.png" alt="Download for Mac (preview)" width="300"></a></p>
 
 ### On Windows
 
@@ -37,15 +37,21 @@ irm https://raw.githubusercontent.com/Adyanullah-Khan/ripcord/main/install.ps1 |
 
 **This is an early preview that hasn't been tried on a real Mac yet**, so expect rough edges.
 
-**1. Open Terminal, paste this and press Return.** [Read what it does](install-mac.sh) first if you like.
+**1. Download it with the Mac button above, then double-click Install Ripcord.** If it arrives as a zip, double-click that first. It gets everything, connects it to Claude Code and opens Ripcord. It may ask you to sign in to Claude.
+
+**2. Turn on Terminal** in the Accessibility list it opens. Setup carries on by itself.
+
+**3. Press <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>R</kbd>** anywhere, type what you want and press Return. Hold <kbd>Esc</kbd> to stop it.
+
+<details><summary><b>Your Mac blocked the file?</b></summary>
+
+It isn't signed with Apple, so your Mac will block it the first time. [Read what it does](install-mac.sh) first if you like. Then either open **System Settings > Privacy & Security**, scroll down and choose **Open Anyway**, or open Terminal and paste this instead. It does the same thing:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Adyanullah-Khan/ripcord/main/install-mac.sh | bash
 ```
 
-**2. Turn on Terminal** in **System Settings > Privacy & Security > Accessibility** when your Mac asks, then open **Ripcord** from Spotlight.
-
-**3. Press <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>R</kbd>** anywhere, type what you want and press Return. Hold <kbd>Esc</kbd> to stop it.
+</details>
 
 Voice isn't in the Mac version yet. [What works, what doesn't and what that permission allows](MAC.md).
 

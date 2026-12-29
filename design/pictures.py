@@ -47,7 +47,7 @@ def logos():
 
 def button():
     shot("<div style='width:420px;height:84px;padding:4px'><div style='height:74px;border-radius:18px;background:linear-gradient(180deg,#E58A6A,#CC6A48);color:#fff;font:600 25px Segoe UI;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 1px 0 #ffffff80,0 2px 5px #6b4a2a40'>Download for Windows</div></div>", 420, 84, 2).save(OUT / "download.png")
-    shot("<div style='width:420px;height:84px;padding:4px'><div style='height:74px;border-radius:18px;background:linear-gradient(180deg,#FFFDF8,#F1ECDF);color:#3D3929;border:2px solid #D97757;box-sizing:border-box;font:600 25px Segoe UI;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 1px 0 #ffffff80,0 2px 5px #6b4a2a40'>Mac preview</div></div>", 420, 84, 2).save(OUT / "download-mac.png")
+    shot("<div style='width:420px;height:84px;padding:4px'><div style='height:74px;border-radius:18px;background:linear-gradient(180deg,#FFFDF8,#F1ECDF);color:#3D3929;border:2px solid #D97757;box-sizing:border-box;font:600 25px Segoe UI;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 1px 0 #ffffff80,0 2px 5px #6b4a2a40'>Download for Mac (preview)</div></div>", 420, 84, 2).save(OUT / "download-mac.png")
 
 
 def how():
