@@ -13,7 +13,7 @@ You need Windows 10 or 11, [Python 3.10+](https://www.python.org/downloads/) and
 irm https://raw.githubusercontent.com/Adyanullah-Khan/ripcord/main/install.ps1 | iex
 ```
 
-**2. Open Ripcord** from the Start menu, then press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Space</kbd> anywhere.
+**2. Open Ripcord** from the Start menu, then press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd> anywhere.
 
 **3. Say what you want.** Type it, or press the microphone.
 
@@ -83,7 +83,7 @@ It is liquid glass: it bends whatever is behind it as it moves. Only its edge gl
 
 | | |
 |---|---|
-| `python -m ripcord` | The box. Ctrl + Alt + Space brings it back |
+| `python -m ripcord` | The box. Ctrl + Alt + R brings it back |
 | `python -m ripcord "open Notepad"` | One order |
 | `python -m ripcord check` | What is ready and what is missing |
 | `python -m ripcord demo` | Shows the cursor. Presses nothing |

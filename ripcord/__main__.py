@@ -1,4 +1,4 @@
-"""ripcord            the box: Ctrl+Alt+Space, then type or speak
+"""ripcord            the box: Ctrl+Alt+R, then type or speak
 ripcord "..."      carries out one order
 ripcord connect    adds Ripcord to Claude Code
 ripcord shortcut   adds Ripcord to the Start menu

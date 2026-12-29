@@ -11,5 +11,5 @@
     & $py -m ripcord shortcut
     & $py -m ripcord connect
     & $py -m ripcord check
-    Write-Host "`nOpen Ripcord from the Start menu, then press Ctrl+Alt+Space anywhere."
+    Write-Host "`nOpen Ripcord from the Start menu, then press Ctrl+Alt+R anywhere."
 }
