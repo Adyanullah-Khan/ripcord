@@ -72,7 +72,8 @@ public static class Clicker {
   class Item { public string Kind, Name, Value, Alt = ""; public System.Windows.Rect Box; public bool Secret; public AutomationElement E; }
   static List<Item> items = new List<Item>(); static string title = "", proc = ""; static IntPtr win; static AutomationElement field;
   static readonly HashSet<string> Kinds = new HashSet<string>("Button Hyperlink MenuItem TabItem ListItem CheckBox RadioButton Edit ComboBox TreeItem SplitButton DataItem Document Slider Text Image".Split(' '));
-  static void Walk(AutomationElement e, List<AutomationElement> l) { if (!e.Cached.IsOffscreen && Kinds.Contains(e.Cached.ControlType.ProgrammaticName.Replace("ControlType.", ""))) l.Add(e); foreach (AutomationElement c in e.CachedChildren) Walk(c, l); }
+  static string KindOf(AutomationElement e) { var c = e.Cached.ControlType; return c == null ? "" : c.ProgrammaticName.Replace("ControlType.", ""); } // some parts of File Explorer have no type
+  static void Walk(AutomationElement e, List<AutomationElement> l) { if (!e.Cached.IsOffscreen && Kinds.Contains(KindOf(e))) l.Add(e); foreach (AutomationElement c in e.CachedChildren) Walk(c, l); }
   static void Read(int max, IntPtr want) {
     items.Clear(); win = want == IntPtr.Zero ? GetForegroundWindow() : want; title = proc = ""; if (win == IntPtr.Zero) return; var sb = new StringBuilder(300); GetWindowText(win, sb, 300); title = sb.ToString();
     uint pid; GetWindowThreadProcessId(win, out pid); try { proc = Process.GetProcessById((int)pid).ProcessName.ToLower(); } catch { proc = ""; }
@@ -81,11 +82,11 @@ public static class Clicker {
     q.Add(ValuePattern.ValueProperty); q.TreeScope = TreeScope.Subtree; q.TreeFilter = Automation.ControlViewCondition; // the whole window in one go, which is what makes it quick
     var all = new List<AutomationElement>(); if (proc == "steamwebhelper") { // slow to answer: go level by level and stop after 1.2 s with what there is, as its words are read too
       q.TreeScope = TreeScope.Element | TreeScope.Children; var clock = Stopwatch.StartNew(); var todo = new Queue<AutomationElement>(); todo.Enqueue(AutomationElement.FromHandle(win));
-      while (todo.Count > 0 && clock.ElapsedMilliseconds < 1200 && all.Count < 260) { try { foreach (AutomationElement c in todo.Dequeue().GetUpdatedCache(q).CachedChildren) { if (c.Cached.IsOffscreen) continue; if (Kinds.Contains(c.Cached.ControlType.ProgrammaticName.Replace("ControlType.", ""))) all.Add(c); todo.Enqueue(c); } } catch (ElementNotAvailableException) { } }
+      while (todo.Count > 0 && clock.ElapsedMilliseconds < 1200 && all.Count < 260) { try { foreach (AutomationElement c in todo.Dequeue().GetUpdatedCache(q).CachedChildren) { if (c.Cached.IsOffscreen) continue; if (Kinds.Contains(KindOf(c))) all.Add(c); todo.Enqueue(c); } } catch (ElementNotAvailableException) { } }
     } else Walk(AutomationElement.FromHandle(win).GetUpdatedCache(q), all);
     var seen = new HashSet<string>(); int texts = 0;
     foreach (AutomationElement e in all) {
-      var k = e.Cached.ControlType.ProgrammaticName.Replace("ControlType.", ""); var n = Regex.Replace(e.Cached.Name ?? "", @"\s+", " ").Trim(); var b = e.Cached.BoundingRectangle;
+      var k = KindOf(e); var n = Regex.Replace(e.Cached.Name ?? "", @"\s+", " ").Trim(); var b = e.Cached.BoundingRectangle;
       if (b.IsEmpty || b.Width < 3 || b.Height < 3) continue; bool field = k == "Edit" || k == "ComboBox" || k == "Document";
       if (n == "" && !field) continue; if ((k == "Text" || k == "Image") && (n.Length < 2 || !seen.Add(n) || ++texts > (max > 300 ? 900 : 70))) continue; seen.Add(n);
       string v = ""; if (field && !e.Cached.IsPassword) { var o = e.GetCachedPropertyValue(ValuePattern.ValueProperty) as string; if (o != null) v = o.Length > 60 ? o.Substring(0, 60) : o; }

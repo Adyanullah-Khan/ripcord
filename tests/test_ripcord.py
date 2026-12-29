@@ -3,6 +3,7 @@ import json, os, re, subprocess, sys, tempfile, threading, time, unittest, unitt
 from pathlib import Path
 os.environ["RIPCORD_HOME"] = tempfile.mkdtemp()
 from ripcord import engine, tricks
+from unittest import mock
 
 HANDS = (Path(engine.__file__).with_name("hands.ps1")).read_text(encoding="utf-8-sig")
 
@@ -148,6 +149,16 @@ class Mcp(unittest.TestCase):
         r = subprocess.run([sys.executable, "-m", "ripcord", "mcp"], input="".join(json.dumps({"jsonrpc": "2.0", **m}) + "\n" for m in ask), capture_output=True, text=True, timeout=60)
         a = [json.loads(l) for l in r.stdout.splitlines()]
         self.assertEqual([m["id"] for m in a], [1, 2, 3]); self.assertEqual(a[1]["result"]["tools"][0]["name"], "use_pc"); self.assertEqual(len(a[1]["result"]["tools"]), 3); self.assertIn("error", a[2])
+
+
+
+class Opening(unittest.TestCase):
+    def check(self, there, now, front, **k):
+        with mock.patch.object(engine, "windows", lambda: now), mock.patch.object(engine, "proc_of", lambda h: "app"), mock.patch.object(engine.u, "GetForegroundWindow", lambda: front, create=True):
+            return engine.opened(there, 1, **k)
+    def test_new_window(self): self.assertEqual(self.check({1: "files"}, [(1, "files"), (2, "paper")], 2), (2, "paper"))
+    def test_file_in_a_window_that_was_there(self): self.assertEqual(self.check({1: "files", 2: "new tab"}, [(1, "files"), (2, "paper")], 1, file=True), (2, "paper"))
+    def test_nothing_opened(self): self.assertIsNone(self.check({1: "files", 2: "video"}, [(1, "files"), (2, "next video")], 1))
 
 
 if __name__ == "__main__": unittest.main()

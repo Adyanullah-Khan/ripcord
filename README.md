@@ -141,6 +141,8 @@ Press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd> and talk. There is no seco
 
 Two small [Whisper](https://github.com/SYSTRAN/faster-whisper) models on your PC do the listening, so it works the same for everyone and your voice isn't sent anywhere. They know the names of your games and apps. Claude gets the words, plus anything else they might have been, and works out what you meant: *"geometry desk"* becomes Geometry Dash. If it can't tell, it asks instead of guessing. English only for now.
 
+It answers out loud, and the answer stays on screen until you close it or it has been there a while. If it asks you something, it listens for your reply. By default it uses the voice Windows comes with. If you run a better text-to-speech server on your PC, name it in `~/.ripcord/settings.json` ([how](ripcord/voice.py)). To turn speaking off, right-click the box.
+
 ## Practice mode
 
 Right-click the box and tick **Practice mode**, or run `python -m ripcord practice`. It moves its cursor to what it would press and tells you the steps, but presses, types and opens nothing. It shows the first few steps only, because the next window never opens.
