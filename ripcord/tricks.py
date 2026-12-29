@@ -102,6 +102,7 @@ def shown(words, text):
 
 
 def downloads():
+    if engine.MAC: return Path.home() / "Downloads"
     import winreg
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders") as k: return Path(winreg.QueryValueEx(k, "{374DE290-123F-4565-9164-39C4925E467B}")[0])
@@ -167,7 +168,7 @@ def when(x, h=None, hours=12, every=3):
         if not then: return what
         if file and re.match(r"(open|show|play) (it|the file|the download|that)\b", then, re.I):
             if file.suffix.lower() not in SAFE: return f"{what} I’ll leave opening it to you."
-            os.startfile(file); return f"{what} Opening it."
+            engine.open_it(file); return f"{what} Opening it."
         return f"{what} {engine.say(then) or 'Done.'}"
     return {"text": f"I’ll watch for “{words}”.", "gone": f"I’ll watch for “{words}” to go.", "download": "I’ll watch your downloads.", "closed": "I’ll watch for it to close."}[on] + (f" Then: {then}." if then else ""), wait
 

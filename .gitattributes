@@ -3,3 +3,4 @@
 *.gif binary
 *.ico binary
 *.cmd text eol=crlf
+*.sh text eol=lf

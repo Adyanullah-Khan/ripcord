@@ -25,13 +25,14 @@ def check():
             engine.warm(); said = "".join(engine.lines(engine.spare, "The user said: what day is it?\n\nWindow: none")); ok = "NOTPC" in said
             rows.append(("Signed in", ok, f"answered in {time.time() - t:.1f} s" if ok else said[:80]))
         except Exception as e: rows.append(("Signed in", False, f"{e} Run claude once and sign in."))
+    if not rows[2][1]: print(engine.WHY)
     for name, ok, note in rows: print(f"  {'ok ' if ok else 'NO '} {name:<12} {note}")
     return 0 if all(r[1] for r in rows) else 1
 
 
 def demo():
     from . import engine as e
-    if not e.start(): return print("The helper did not start.") or 1
+    if not e.start(): return print(e.WHY) or 1
     x, y = e.u.GetSystemMetrics(0) // 3, e.u.GetSystemMetrics(1) // 3
     for state, text, dx, dy in (("think", "Thinking", 0, 0), ("open", "Opening Steam", 260, 60), ("click", "Clicking Library", 480, 200), ("type", "Typing", 200, 260), ("wait", "Waiting for a gap", 200, 260), ("done", "Done", 420, 120)):
         e.ask(op="mark", state=state, text=text, x=x + dx, y=y + dy); time.sleep(1.6)
@@ -46,6 +47,7 @@ def connect():
 
 
 def shortcut():
+    if sys.platform == "darwin": return print("install-mac.sh makes this on a Mac.") or 0
     exe = Path(sys.executable).with_name("pythonw.exe"); icon = Path(__file__).with_name("ripcord.ico")
     q = lambda s: str(s).replace("'", "''")
     return subprocess.run(["powershell", "-NoProfile", "-Command", f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) 'Ripcord.lnk'));$s.TargetPath='{q(exe)}';$s.Arguments='-m ripcord';$s.IconLocation='{q(icon)}';$s.Save()"]).returncode
@@ -53,14 +55,15 @@ def shortcut():
 
 def main():
     a = sys.argv[1:]
-    if sys.platform != "win32": return print("Ripcord only works on Windows.") or 1
+    if sys.platform not in ("win32", "darwin"): return print("Ripcord works on Windows, with a preview for Mac.") or 1
     for f in (sys.stdout, sys.stderr):
         if f: f.reconfigure(encoding="utf-8", errors="replace")
     if a[:1] == ["practice"]:
         from . import engine
         engine.PRACTICE = True; a = a[1:]
     if not a:
-        from . import box
+        if sys.platform == "darwin": from . import box_mac as box
+        else: from . import box
         return box.run()
     if a[0] in ("-h", "--help", "help"): return print(__doc__) or 0
     if len(a) == 1 and a[0] in ("check", "demo", "connect", "shortcut"): return globals()[a[0]]()
@@ -74,7 +77,7 @@ def main():
     if a == ["history"]:
         for r in tricks.history(): print(f"{r['when']}  {r['order']}\n    " + "; ".join(r["steps"]))
         return 0
-    if not engine.start(): return print("The helper did not start.") or 1
+    if not engine.start(): return print(engine.WHY) or 1
     if a[0] == "part" and engine.PART: print(engine.do(" ".join(a[1:]), note=tricks.PART_NOTE, limit=110) or "It could not be done on the PC."); return 0
     if a[0] == "swarm" and a[1:]: print(tricks.swarm(" ".join(a[1:]), lambda j, got: print(f"  - {j}\n    {got}", flush=True))); return 0
     if a[0] == "teach" and len(a) == 3:

@@ -2,7 +2,7 @@
 import json, sys, threading
 from . import __version__, engine, tricks
 
-TOOL = {"name": "use_pc", "title": "Use this PC", "description": "Carries out one job on the user's Windows PC: opens apps and sites, clicks, types and scrolls, with its own on-screen cursor. "
+TOOL = {"name": "use_pc", "title": "Use this PC", "description": "Carries out one job on the user's computer: opens apps and sites, clicks, types and scrolls, with its own on-screen cursor. "
         "Give the whole job in plain words, with everything it needs, for example: \"open Steam, go to my library and open Terraria's page\". It returns a sentence saying what happened. "
         "It cannot send, buy, delete, install, sign in or approve anything: it stops there and the user does the last press. Use it only for what the user asked for.",
         "inputSchema": {"type": "object", "properties": {"job": {"type": "string", "description": "What to do, in plain words"}, "practice": {"type": "boolean", "description": "True to only show and report what it would do first, pressing nothing"}}, "required": ["job"]},
@@ -24,7 +24,7 @@ def reply(i, **m):
 def call(i, job, practice):
     try:
         if engine.busy.locked(): said = "One moment. I’m still on the last one."
-        else: engine.PRACTICE = practice; said = engine.say(job, quick=False) if engine.start() else "Ripcord's helper did not start."
+        else: engine.PRACTICE = practice; said = engine.say(job, quick=False) if engine.start() else engine.WHY
         reply(i, result={"content": [{"type": "text", "text": "That is not something to do on the PC." if said is None else said or "Done."}]})
     except Exception as e:
         reply(i, result={"content": [{"type": "text", "text": f"Ripcord failed: {e}"}], "isError": True})
@@ -33,7 +33,7 @@ def call(i, job, practice):
 def job(i, name, a):
     try:
         if engine.busy.locked(): got = "One moment. I’m still on the last one."
-        elif not engine.start(): got = "Ripcord's helper did not start."
+        elif not engine.start(): got = engine.WHY
         elif name == "swarm": engine.PRACTICE = False; got = tricks.swarm(str(a["job"])[:2000])
         else: engine.PRACTICE = False; got = tricks.test(str(a["where"]), [str(c)[:400] for c in a["checks"]])
         reply(i, result={"content": [{"type": "text", "text": got or "Done."}]})

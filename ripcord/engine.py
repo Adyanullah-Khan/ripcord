@@ -7,13 +7,16 @@ sign in are left to the user (the list is in hands.ps1), and some programs are n
 import atexit, ctypes, ctypes.wintypes as w, difflib, json, os, queue, re, shutil, subprocess, sys, tempfile, threading, time, urllib.parse, webbrowser
 from pathlib import Path
 
-u, NOWIN = ctypes.WinDLL("user32"), subprocess.CREATE_NO_WINDOW
-u.GetForegroundWindow.restype = w.HWND
-u.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
-for f in (u.SetForegroundWindow, u.IsWindowVisible, u.IsIconic): f.argtypes = [w.HWND]
-u.IsWindow.argtypes = [w.HWND]
-u.ShowWindow.argtypes = [w.HWND, ctypes.c_int]
-u.GetWindowTextW.argtypes = u.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
+MAC, WHY = sys.platform == "darwin", "The helper did not start."  # WHY: what to tell the user when start() is False
+u, NOWIN = None, 0
+if not MAC:
+    u, NOWIN = ctypes.WinDLL("user32"), subprocess.CREATE_NO_WINDOW
+    u.GetForegroundWindow.restype = w.HWND
+    u.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+    for f in (u.SetForegroundWindow, u.IsWindowVisible, u.IsIconic): f.argtypes = [w.HWND]
+    u.IsWindow.argtypes = [w.HWND]
+    u.ShowWindow.argtypes = [w.HWND, ctypes.c_int]
+    u.GetWindowTextW.argtypes = u.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
 SITES = {"youtube": "https://www.youtube.com", "google": "https://www.google.com", "gmail": "https://mail.google.com", "google drive": "https://drive.google.com",
          "google docs": "https://docs.google.com", "google calendar": "https://calendar.google.com", "github": "https://github.com", "netflix": "https://www.netflix.com",
          "spotify": "https://open.spotify.com", "reddit": "https://www.reddit.com", "wikipedia": "https://en.wikipedia.org", "amazon": "https://www.amazon.co.uk",
@@ -104,7 +107,7 @@ def watch_hands():
         time.sleep(.035)
 
 
-threading.Thread(target=watch_hands, daemon=True).start()
+if not MAC: threading.Thread(target=watch_hands, daemon=True).start()
 
 
 def idle():
@@ -201,6 +204,14 @@ def front(h):
     return False
 
 
+def open_it(v): os.startfile(v)
+
+
+def launch(v, app_id=False):
+    if app_id: subprocess.Popen(["explorer.exe", "shell:AppsFolder\\" + v])
+    else: os.startfile(v)
+
+
 def app(name):
     name = re.sub(r"^(the|my) | (app|application|program)$", "", name)
     name = ALIAS.get(name, name)
@@ -229,8 +240,8 @@ def plan(c, x):
             return None
         def go():
             if h := window(a): front(h)
-            elif re.match(r"(steam|https?):", apps[a]): os.startfile(apps[a])
-            else: subprocess.Popen(["explorer.exe", "shell:AppsFolder\\" + apps[a]])
+            elif re.match(r"(steam|https?):", apps[a]): launch(apps[a])
+            else: launch(apps[a], True)
             if not h:  # new windows often open behind the one in use
                 for _ in range(40):
                     time.sleep(.1)
@@ -457,9 +468,9 @@ def goto(v, aim):
             subprocess.Popen([path_of(top), "--new-window" if proc_of(top) != "firefox" else "-new-window", v])
         else:
             if aim and mine_(aim): front(aim)  # links open in the browser window used last
-            os.startfile(v)
+            open_it(v)
         return fresh(before, mine_)
-    os.startfile(v)
+    open_it(v)
     return fresh(before, lambda h: proc_of(h) == "steamwebhelper") if v.startswith("steam") else window("settings") or fresh(before, lambda h: proc_of(h) in ("systemsettings", "applicationframehost"))
 
 
@@ -470,7 +481,7 @@ def own_window(v, aim):
         ok = lambda h: proc_of(h) in BROWSERS
         before = {h for h, _ in windows()}; have = next((h for h in before if ok(h)), None)
         if have: subprocess.Popen([path_of(have), "--new-window" if proc_of(have) != "firefox" else "-new-window", v])
-        else: os.startfile(v)
+        else: open_it(v)
         end, h = time.time() + 8, None
         while not h and time.time() < end: time.sleep(.1); h = next((n for n, _ in windows() if n not in before and ok(n)), None)
         if not h: return None
@@ -492,7 +503,7 @@ class Miss(Exception):
 
 def local(r):
     """Whether the browser window in r shows a page served by this PC."""
-    bars = [v for k, n, v in r.get("items", []) if k == "Edit" and re.match(r"address and search bar|search .*enter address", n, re.I)]
+    bars = [v for k, n, v in r.get("items", []) if k == "Edit" and re.match(r"address and search bar|search .*enter address|smart search field", n, re.I)]
     return r.get("proc") in BROWSERS and bool(bars) and all(LOCAL.match(v) for v in bars)  # all: a page can name a box of its own "address"
 
 
@@ -711,3 +722,8 @@ def say(x, quick=True):
         if said.startswith(("I can’t", "I’ll leave")): break
     did.append({"order": x, "steps": [[x, None]]}); keep_history("type (words not kept)" if re.search(r"\btype\b", x, re.I) else x, [["did it at once", None]])
     return said
+
+
+if MAC:
+    from . import mac
+    mac.fit(sys.modules[__name__])

@@ -9,6 +9,7 @@ description = "Say it, and Claude does it on your Windows PC, with a cursor of i
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
+dependencies = ["pyobjc-framework-ApplicationServices; sys_platform == 'darwin'", "pyobjc-framework-Cocoa; sys_platform == 'darwin'", "pyobjc-framework-Quartz; sys_platform == 'darwin'"]
 
 [project.scripts]
 ripcord = "ripcord.__main__:main"
