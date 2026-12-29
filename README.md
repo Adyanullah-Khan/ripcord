@@ -196,7 +196,7 @@ claude mcp remove --scope user ripcord; python -m pip uninstall -y ripcord-pc; R
 
 ## Under the hood
 
-[`engine.py`](ripcord/engine.py) decides what to do, [`tricks.py`](ripcord/tricks.py) is the five things above, [`hands.ps1`](ripcord/hands.ps1) presses the buttons and draws the cursor, [`box.py`](ripcord/box.py) is the box, [`ears.ps1`](ripcord/ears.ps1) listens and [`mcp.py`](ripcord/mcp.py) is the server. The pictures here come from [`design/pictures.py`](design/pictures.py). Run the tests with `python -m unittest discover tests`.
+[`engine.py`](ripcord/engine.py) decides what to do, [`tricks.py`](ripcord/tricks.py) is the five things above, [`hands.ps1`](ripcord/hands.ps1) presses the buttons and draws the cursor, [`box.py`](ripcord/box.py) is the box, [`ears.py`](ripcord/ears.py) listens and [`mcp.py`](ripcord/mcp.py) is the server. The pictures here come from [`design/pictures.py`](design/pictures.py). Run the tests with `python -m unittest discover tests`.
 
 Inspired by [Freefall](https://github.com/walidboulanouar/freefall) and OpenAI's Skydive. Ripcord shares no code with either. It is an unofficial project, not made or endorsed by Anthropic. Claude is a trademark of Anthropic.
 
