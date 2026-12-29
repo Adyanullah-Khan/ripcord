@@ -19,7 +19,7 @@
 >
 > open calculator and work out 12 times 34
 
-It uses the Claude plan you already have. You need Windows 10 or 11.
+It uses the Claude plan you already have. You need Windows 10 or 11. **On a Mac?** There's an [early preview](MAC.md), not yet tried on a real Mac.
 
 <details><summary><b>Windows blocked the file?</b></summary>
 
@@ -161,7 +161,7 @@ Set `RIPCORD_MODEL` to use another Claude model, for example `haiku` or `opus`.
 - Play games or draw.
 - Understand pictures or icons with no words on them. It can only press what has a name or shows a word.
 - Read every word right. In apps that don't name their buttons, some words get missed or misread, so watch it there.
-- Run on Mac or Linux.
+- Run on Linux. The [Mac version](MAC.md) is an untested preview.
 - Show its cursor in screenshots or screen recordings. It hides from them so that it doesn't see itself through the glass. The animation at the top is drawn with the same glass, not recorded.
 
 ## Remove it

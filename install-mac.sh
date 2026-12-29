@@ -7,8 +7,9 @@ main() {
     printf '\n  Ripcord for Mac (preview)\n\n'
     [ "$(uname)" = Darwin ] || { say 'This is for a Mac. On Windows, use Install-Ripcord.cmd.'; return 1; }
     local here home="$HOME/.ripcord" claude py
-    here="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)"; py="$home/venv/bin/python"
-    if [ -n "$RIPCORD_FROM" ]; then here="$RIPCORD_FROM"; elif [ ! -f "$here/pyproject.toml" ]; then say 'Keep this file in the Ripcord folder it came in, then run it again.'; return 1; fi
+    py="$home/venv/bin/python"; here="ripcord-pc @ https://github.com/Adyanullah-Khan/ripcord/archive/refs/heads/main.zip"
+    if [ -n "$RIPCORD_FROM" ]; then here="$RIPCORD_FROM"
+    elif [ -n "${BASH_SOURCE[0]}" ] && [ -f "$(dirname "${BASH_SOURCE[0]}")/pyproject.toml" ]; then here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; fi  # a copy you downloaded
     mkdir -p "$home" "$HOME/Applications"
 
     if [ ! -x "$home/bin/uv" ]; then
@@ -19,7 +20,7 @@ main() {
     export UV_PYTHON_INSTALL_DIR="$home/python"
     [ -x "$py" ] || "$home/bin/uv" venv --quiet --python-preference only-managed --python 3.12 "$home/venv" || { say 'Python did not install. The reason is above.'; return 1; }
     say 'Installing Ripcord...'
-    "$home/bin/uv" pip install --quiet --python "$py" --reinstall-package ripcord-pc "$here" || { say 'Ripcord did not install. The reason is above.'; return 1; }
+    "$home/bin/uv" pip install --quiet --python "$py" --refresh-package ripcord-pc --reinstall-package ripcord-pc "$here" || { say 'Ripcord did not install. The reason is above.'; return 1; }
 
     find_claude() { (cd / && "$py" -c 'from ripcord import engine; print(engine.claude() or str())'); }
     claude="$(find_claude)"
